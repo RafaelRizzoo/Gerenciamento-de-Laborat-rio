@@ -108,7 +108,7 @@ rem  4. Banco de dados
 rem =====================================================================
 echo.
 echo [4/5] Preparando o banco de dados...
-"%PY%" preparar.py
+"%PY%" -m scripts.preparar
 if errorlevel 1 goto erro_banco
 
 rem =====================================================================
@@ -174,7 +174,7 @@ if not exist "%PY%" (
 )
 echo Criando as solicitacoes de exemplo a partir das FDS reais...
 echo.
-"%PY%" exemplos_demo.py
+"%PY%" -m scripts.exemplos_demo
 echo.
 pause
 exit /b 0

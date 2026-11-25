@@ -29,7 +29,7 @@ py -3 -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements.txt
 
 :: 3) preparar o banco (cria tabelas e, se estiver vazio, carrega exemplos)
-.venv\Scripts\python.exe preparar.py
+.venv\Scripts\python.exe -m scripts.preparar
 
 :: 4) subir a aplicacao
 .venv\Scripts\python.exe main.py
@@ -113,24 +113,26 @@ terço esquerdo escuro e sem detalhe, porque o texto branco fica sobre ele.
 
 ## 3. Estrutura dos arquivos
 
-| Arquivo | Papel |
+O código segue o padrão **MVC**. Cada pasta tem um papel:
+
+| Pasta / arquivo | Papel |
 |---|---|
-| `main.py` | Aplicação FastHTML: todas as rotas, telas e regras de acesso |
-| `models.py` | Modelo de dados (tabelas, status, categorias, papéis) |
-| `database.py` | Conexão com o banco e criação das tabelas |
-| `servicos.py` | Regras de negócio: fluxo de aprovação, indicadores, buscas |
-| `notificacoes.py` | Envio e registro dos e-mails |
-| `ui.py` | Componentes visuais (layout, menu, cards, tabelas, timeline) |
-| `security.py` | Hash de senha (PBKDF2-SHA256) |
-| `seed.py` | Dados de exemplo para testes |
+| `main.py` | Ponto de entrada: registra as rotas e sobe o servidor |
+| `src/models/` | **Model.** Tabelas do banco (`produto.py`, `usuario.py`, `kit.py`, `recurso.py`, `auditoria.py`) e regras fixas do domínio (`constantes.py`: status, áreas, unidades, prazos) |
+| `src/views/` | **View.** Componentes e fragmentos de tela (`componentes.py`: layout, cards, tabelas) e as telas montadas por assunto; `idiomas.py` traduz PT/EN/ES |
+| `src/controllers/` | **Controller.** As rotas: recebem o pedido, chamam os services e montam a resposta (`auth`, `home`, `solicitacoes`, `aprovacoes`, `produtos`, `fds`, `kit_ambiental`, `recursos`, `admin`...) |
+| `src/services/` | Regras de negócio: fluxo de aprovação, validade, indicadores, buscas, e-mails (`notificacoes.py`) e leitura do PDF da FDS (`extracao.py`) |
+| `src/web.py` | Cria o `app` e identifica quem está logado |
+| `src/config.py` / `.env` | Configuração (banco, SMTP, uploads) |
+| `src/database.py` | Conexão com o banco e criação das tabelas |
+| `src/security.py` | Hash de senha (PBKDF2-SHA256) |
+| `scripts/` | `preparar.py` (cria/atualiza tabelas e carrega exemplos se o banco estiver vazio), `migrar_fluxo.py`, `seed.py`, `importar_fds.py`, `lembretes.py` |
 | `static/styles.css` | Identidade visual Tenaris |
 | `static/img/hero.jpg` | Imagem de fundo da página inicial (substituível) |
-| `config.py` / `.env` | Configuração (banco, SMTP, uploads) |
-| `extracao.py` | Leitura do PDF da FDS (preenche parte do cadastro) |
-| `preparar.py` | Cria/atualiza tabelas e carrega exemplos se o banco estiver vazio |
-| `migrar_fluxo.py` | Converte bancos de versões anteriores do fluxo |
 | `iniciar.bat` | Instala o que falta, atualiza o código e liga o sistema |
 | `INSTALAR.md` / `COMECAR.md` | Guias de instalação para quem só vai usar |
+
+Os scripts rodam a partir da raiz do projeto, por exemplo `python -m scripts.seed`.
 
 ### Paleta aplicada (cores oficiais Tenaris)
 

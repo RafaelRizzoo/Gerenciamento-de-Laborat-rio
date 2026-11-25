@@ -4,7 +4,7 @@ Projeto: **Gestão de Produtos Químicos** (Tenaris) — FastHTML + SQLAlchemy.
 
 O repositório guarda **somente o código**. Cada máquina tem o seu próprio `.env`,
 o seu próprio ambiente virtual (`.venv`) e o seu próprio banco SQLite
-(`gestao_quimicos.db`), que é recriado com o `seed.py`.
+(`gestao_quimicos.db`), que é recriado com o `scripts/seed.py`.
 
 ---
 
@@ -39,10 +39,9 @@ linha de comando, para consulta.
 
 ### 0.3 Confira o que vai ser enviado
 
-Na aba **Changes** (esquerda) devem aparecer cerca de 13 arquivos: `main.py`,
-`models.py`, `database.py`, `servicos.py`, `notificacoes.py`, `ui.py`,
-`security.py`, `config.py`, `seed.py`, `requirements.txt`, `.env.example`,
-`.gitignore`, `README.md`, `GIT_SETUP.md` e `static/styles.css`.
+Na aba **Changes** (esquerda) devem aparecer: `main.py`, as pastas `src/` e
+`scripts/`, `requirements.txt`, `.env.example`, `.gitignore`, `README.md`,
+`GIT_SETUP.md` e `static/styles.css`.
 
 **NÃO** devem aparecer: `.env`, `.venv/`, `gestao_quimicos.db`,
 `__pycache__/`. Se aparecerem, pare e verifique o `.gitignore`.
@@ -69,7 +68,7 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 Copy-Item .env.example .env
-python seed.py
+python -m scripts.seed
 python main.py
 ```
 
@@ -172,11 +171,11 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 Copy-Item .env.example .env
-python seed.py
+python -m scripts.seed
 python main.py
 ```
 
-Acesse http://127.0.0.1:5001 — usuários de teste no `seed.py`, senha `tenaris123`.
+Acesse http://127.0.0.1:5001 — usuários de teste no `scripts/seed.py`, senha `tenaris123`.
 
 > Se o `Activate.ps1` for bloqueado pelo PowerShell, rode uma vez:
 > `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`
@@ -223,7 +222,7 @@ da máquina.** Isso evita 99% dos conflitos.
 |---|---|
 | `.env` | Contém credenciais (banco, SMTP). Nunca vai para o GitHub. O modelo é o `.env.example`. |
 | `.venv/` | Ambiente virtual é específico da máquina e pesado. Recriado com `pip install -r requirements.txt`. |
-| `gestao_quimicos.db` | Banco SQLite local. Arquivo binário — daria conflito toda hora. Recriado com `python seed.py`. |
+| `gestao_quimicos.db` | Banco SQLite local. Arquivo binário — daria conflito toda hora. Recriado com `python -m scripts.seed`. |
 | `__pycache__/` | Cache do Python, gerado automaticamente. |
 
 Quando migrarmos para **SQL Server**, o banco passa a ser compartilhado no

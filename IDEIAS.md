@@ -17,10 +17,10 @@ O que mudou no código:
   aprovador da área.
 - `servicos.areas_gerenciaveis()` — **não** mudou: ADMIN e Aprovador Final
   continuam cuidando da lista de aprovadores de todas as áreas.
-- `main.py`, POST `/produtos/{id}/decisao` — uma área preenchida que não é
+- `src/controllers/produtos_gestao.py`, POST `/produtos/{id}/decisao` — uma área preenchida que não é
   do usuário passa a ser **recusada**. Antes era trocada em silêncio pela
   área dele, o que gravava o parecer na área errada.
-- `main.py`, ficha do produto — aviso para o administrador explicando por
+- `src/controllers/produtos.py`, ficha do produto — aviso para o administrador explicando por
   que não existe botão de parecer para o cargo dele.
 
 Ainda pendente, mas é cadastro e não código: **cadastrar um suplente em cada
@@ -65,7 +65,7 @@ técnica daquela área, igual a todo mundo.
 Ponto de mudança (uma função só):
 
 ```python
-# servicos.py - areas_do_usuario()
+# src/services/tecnicos.py - areas_do_usuario()
 if usuario.papel == "ADMIN":                       # <- remover este atalho
     return [chave for chave, _ in FLUXO_APROVACAO]
 ```
