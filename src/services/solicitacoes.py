@@ -277,6 +277,7 @@ def aplicar_controles(sessao, produto: Produto, controles: list[dict]) -> None:
 def atualizar_ficha(sessao, produto: Produto, dados: dict, usuario: Usuario) -> Produto:
     """Atualiza os dados de identificação, aplicação e controle regulatório."""
     campos = (
+        "nome_comercial", "fabricante", "unidade_solicitante",
         "nome_tecnico", "categoria", "tipo_produto",
         "composicao", "estado_fisico", "aplicacao", "processo",
         "necessidade_uso", "forma_aplicacao",
@@ -326,7 +327,11 @@ def atualizar_ficha(sessao, produto: Produto, dados: dict, usuario: Usuario) -> 
 
     produto.atualizado_em = datetime.now()
     sessao.flush()
-    if "area_solicitante" in alterados or "unidades" in alterados:
+    if (
+        "area_solicitante" in alterados
+        or "unidade_solicitante" in alterados
+        or "unidades" in alterados
+    ):
         sessao.refresh(produto)
         reavaliar_tecnico(sessao, produto, usuario)
     registrar_log(

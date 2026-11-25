@@ -38,6 +38,7 @@ from src.models import (
     Usuario,
 )
 from src.views import componentes as ui
+from src.views.ficha import ficha_produto
 from src.views.fds import _pontos_semaforo
 from src.views.listagens import _barra_filtros, _tabela_eventos, _tabela_produtos
 from src.web import eu, rt
@@ -233,88 +234,7 @@ def get(req, sess, pid: int, ok: str = "", erro: str = ""):
             )
         )
 
-    ficha = Div(
-        ui.item_ficha("Código interno", Span(produto.codigo_interno, cls="mono")),
-        ui.item_ficha("Nome comercial", B(produto.nome_comercial)),
-        ui.item_ficha("Nome técnico", produto.nome_tecnico),
-        ui.item_ficha("Fabricante", produto.fabricante),
-        ui.item_ficha("Categoria", produto.categoria),
-        ui.item_ficha("Tipo de produto", produto.tipo_produto),
-        ui.item_ficha(
-            "Números CAS",
-            Div(*[Span(c, cls="chip") for c in produto.cas_numeros], cls="chips")
-            if produto.cas_numeros else None,
-        ),
-        ui.item_ficha("Estado físico", produto.estado_fisico),
-        ui.item_ficha(
-            "Unidades autorizadas",
-            Div(*[Span(n, cls="chip fabrica") for n in produto.fabricas_nomes],
-                cls="fds-etiquetas")
-            if produto.fabricas_nomes
-            else None,
-            largo=True,
-        ),
-        ui.item_ficha("Processo em que é utilizado", produto.processo),
-        ui.item_ficha("Unidade solicitante", produto.unidade_da_solicitacao),
-        ui.item_ficha("Área solicitante", produto.area_solicitante
-                      or produto.setor_solicitante),
-        ui.item_ficha("Técnico de Segurança responsável",
-                      produto.tecnico_seguranca.nome
-                      if produto.tecnico_seguranca else None),
-        ui.item_ficha("Forma de aplicação", produto.forma_aplicacao),
-        ui.item_ficha("Prazo de utilização", produto.prazo_utilizacao),
-        ui.item_ficha("Local de armazenamento", produto.local_armazenamento),
-        ui.item_ficha(
-            "Consumo estimado",
-            f"{produto.consumo_estimado} {produto.unidade or ''}".strip()
-            if produto.consumo_estimado
-            else None,
-        ),
-        ui.item_ficha("Classificação GHS", produto.classificacao_ghs),
-        ui.item_ficha("Número ONU", produto.onu_numero),
-        ui.item_ficha("Inflamável", produto.inflamavel_label),
-        ui.item_ficha("Cancerígeno", produto.cancerigeno_label),
-        ui.item_ficha("Ponto de fulgor", produto.ponto_fulgor),
-        ui.item_ficha("Funcionários expostos", produto.expostos_label),
-        ui.item_ficha(
-            "Classes de risco",
-            Div(*[Span(r, cls="chip risco") for r in produto.riscos_nomes],
-                cls="fds-etiquetas")
-            if produto.riscos_nomes
-            else None,
-            largo=True,
-        ),
-        ui.item_ficha("Composição", produto.composicao, largo=True),
-        ui.item_ficha("Aplicação / finalidade", produto.aplicacao, largo=True),
-        ui.item_ficha("Necessidade de uso", produto.necessidade_uso, largo=True),
-        ui.item_ficha("Função dos colaboradores expostos", produto.funcoes_expostas,
-                      largo=True),
-        ui.item_ficha("Solicitante terceiro", produto.terceiro_label, largo=True),
-        ui.item_ficha(
-            "Gestor Tenaris do contrato",
-            f"{produto.gestor_contrato} ({produto.gestor_email})"
-            if produto.gestor_contrato and produto.gestor_email
-            else produto.gestor_contrato,
-            largo=True,
-        ),
-        ui.item_ficha("EPI recomendado", produto.epi_recomendado, largo=True),
-        ui.item_ficha("Restrições de uso", produto.restricoes_uso, largo=True),
-        ui.item_ficha("Observações", produto.observacoes, largo=True),
-        ui.item_ficha(
-            "Solicitante",
-            (
-                f"{produto.solicitante.nome} - {produto.criado_em.strftime('%d/%m/%Y')}"
-                if publico
-                else f"{produto.solicitante.nome} ({produto.solicitante.email}) - "
-                f"{produto.criado_em.strftime('%d/%m/%Y %H:%M')}"
-            ),
-            largo=True,
-        ),
-        ui.item_ficha("Motivo do encerramento", produto.motivo_encerramento, largo=True)
-        if produto.motivo_encerramento
-        else None,
-        cls="ficha",
-    )
+    ficha = ficha_produto(produto, publico)
 
     # EPI definido pela Segurança: destaque, porque é o que quem vai manusear
     # o produto precisa ver primeiro.
@@ -670,7 +590,11 @@ def get(req, sess, pid: int, ok: str = "", erro: str = ""):
 
     coluna_esq = Div(
         Div(Div(H2("Ficha do produto"), Span(ui.badge(produto.status), cls="direita"),
-                cls="card-titulo"), ficha, cls="card"),
+                cls="card-titulo"),
+            P(Span(produto.codigo_interno, cls="mono"),
+              f" · solicitado em {produto.criado_em.strftime('%d/%m/%Y')}",
+              cls="pequeno texto-mudo"),
+            ficha, cls="card"),
         cartao_fds,
         cartao_controle,
         documentos,

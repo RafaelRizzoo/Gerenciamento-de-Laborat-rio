@@ -333,6 +333,13 @@ fieldset.secao > legend {
 }
 .ficha .item .val { font-size: .92rem; color: #333; word-break: break-word; }
 .ficha .item.largo { grid-column: 1 / -1; }
+.ficha-bloco { margin-bottom: 1.4rem; }
+.ficha-bloco:last-child { margin-bottom: 0; }
+.ficha-secao {
+  font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .09em;
+  color: var(--azul); padding: 0 0 .55rem; margin: 0 0 .9rem;
+  border-bottom: 2px solid var(--azul-suave);
+}
 
 /* Barras do dashboard */
 .barras { display: grid; gap: .55rem; }

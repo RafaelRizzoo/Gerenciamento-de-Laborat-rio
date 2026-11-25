@@ -20,7 +20,6 @@ from src import config, services as servicos
 from src.database import db_session
 from src.models import (
     AREAS_POR_UNIDADE,
-    CATEGORIAS,
     CLASSES_RISCO,
     Documento,
     EPIS,
@@ -56,35 +55,20 @@ def get(req, pid: int, erro: str = ""):
         if not produto:
             return ui.pagina("Produto não encontrado",
                              ui.alerta("Registro inexistente.", "erro"), usuario=usuario)
-        marcadas = set(produto.fabricas_nomes)
         controles = {c.orgao: c for c in produto.controles}
         dados = {
             "nome_comercial": produto.nome_comercial,
-            "nome_tecnico": produto.nome_tecnico or "",
-            "categoria": produto.categoria or "",
+            "fabricante": produto.fabricante or "",
             "tipo_produto": produto.tipo_produto or "",
             "numero_cas": "\n".join(produto.cas_numeros),
             "estado_fisico": produto.estado_fisico or "",
-            "composicao": produto.composicao or "",
-            "processo": produto.processo or "",
-            "aplicacao": produto.aplicacao or "",
-            "local_armazenamento": produto.local_armazenamento or "",
-            "classificacao_ghs": produto.classificacao_ghs or "",
-            "onu_numero": produto.onu_numero or "",
-            "epi_recomendado": produto.epi_recomendado or "",
-            "restricoes_uso": produto.restricoes_uso or "",
-            "observacoes": produto.observacoes or "",
+            "unidade_solicitante": produto.unidade_da_solicitacao or "",
             "area_solicitante": produto.area_solicitante or "",
+            "aplicacao": produto.aplicacao or "",
+            "forma_aplicacao": produto.forma_aplicacao or "",
             "prazo_utilizacao": produto.prazo_utilizacao or "",
             "consumo_estimado": produto.consumo_estimado or "",
             "unidade": produto.unidade or "",
-            "necessidade_uso": produto.necessidade_uso or "",
-            "forma_aplicacao": produto.forma_aplicacao or "",
-            "funcionarios_expostos": (
-                "" if produto.funcionarios_expostos is None
-                else str(produto.funcionarios_expostos)
-            ),
-            "funcoes_expostas": produto.funcoes_expostas or "",
             "terceiro_nome": produto.terceiro_nome or "",
             "terceiro_empresa": produto.terceiro_empresa or "",
             "gestor_contrato": produto.gestor_contrato or "",
@@ -92,72 +76,20 @@ def get(req, pid: int, erro: str = ""):
             "inflamavel": produto.inflamavel or "",
             "cancerigeno": produto.cancerigeno or "",
             "ponto_fulgor": produto.ponto_fulgor or "",
+            "classificacao_ghs": produto.classificacao_ghs or "",
+            "onu_numero": produto.onu_numero or "",
+            "observacoes": produto.observacoes or "",
         }
         riscos_marcados = set(produto.riscos_nomes)
         codigo, nome = produto.codigo_interno, produto.nome_comercial
 
     formulario = Form(
         Fieldset(
-            Legend("Identificação"),
-            Div(
-                ui.campo("Nome técnico", "nome_tecnico", valor=dados["nome_tecnico"]),
-                ui.campo("Números CAS", "numero_cas", valor=dados["numero_cas"],
-                         linhas=3, ajuda="Um número por linha."),
-                cls="linha-form",
-            ),
-            Div(
-                ui.campo("Categoria", "categoria", valor=dados["categoria"], opcoes=CATEGORIAS),
-                ui.campo("Tipo de produto", "tipo_produto", valor=dados["tipo_produto"],
-                         opcoes=TIPOS_PRODUTO),
-                ui.campo("Estado físico", "estado_fisico", valor=dados["estado_fisico"],
-                         opcoes=ESTADOS_FISICOS),
-                cls="linha-form",
-            ),
-            ui.campo("Composição", "composicao", valor=dados["composicao"], linhas=2),
-            cls="secao",
-        ),
-        Fieldset(
-            Legend("Aplicação e unidades"),
-            Div(
-                ui.campo("Processo em que é utilizado", "processo", valor=dados["processo"]),
-                ui.campo("Local de armazenamento", "local_armazenamento",
-                         valor=dados["local_armazenamento"]),
-                cls="linha-form",
-            ),
-            ui.campo("Aplicação / finalidade", "aplicacao", valor=dados["aplicacao"], linhas=3),
-            ui.campo("Necessidade de uso", "necessidade_uso",
-                     valor=dados["necessidade_uso"], linhas=3,
-                     ajuda="Por que o produto é necessário e o que ele resolve."),
-            Div(
-                ui.campo("Forma de aplicação", "forma_aplicacao",
-                         valor=dados["forma_aplicacao"], opcoes=FORMAS_APLICACAO,
-                         ajuda="Como o produto é aplicado no processo."),
-                ui.campo("Área solicitante", "area_solicitante",
-                         valor=dados["area_solicitante"], grupos=AREAS_POR_UNIDADE,
-                         ajuda="A área precisa ser de uma das unidades autorizadas."),
-                ui.campo("Prazo de utilização", "prazo_utilizacao",
-                         valor=dados["prazo_utilizacao"], opcoes=PRAZOS_UTILIZACAO),
-                ui.campo("Quantidade prevista", "consumo_estimado",
-                         valor=dados["consumo_estimado"]),
-                ui.campo("Unidade de medida", "unidade", valor=dados["unidade"],
-                         opcoes=UNIDADES_CONSUMO),
-                cls="linha-form",
-            ),
-            Div(
-                ui.campo("Funcionários expostos", "funcionarios_expostos", tipo="number",
-                         valor=dados["funcionarios_expostos"],
-                         ajuda="Quantidade de pessoas com contato direto."),
-                ui.campo("Função dos colaboradores expostos", "funcoes_expostas",
-                         valor=dados["funcoes_expostas"],
-                         placeholder="Ex.: operador de laminação, analista de laboratório"),
-                cls="linha-form",
-            ),
+            Legend("Solicitante terceiro"),
             Div(
                 ui.campo("Nome do solicitante terceiro", "terceiro_nome",
-                         valor=dados["terceiro_nome"],
-                         ajuda="Só quando a solicitação vem de empresa terceira."),
-                ui.campo("Empresa do terceiro", "terceiro_empresa",
-                         valor=dados["terceiro_empresa"]),
+                         valor=dados["terceiro_nome"]),
+                ui.campo("Empresa", "terceiro_empresa", valor=dados["terceiro_empresa"]),
                 cls="linha-form",
             ),
             Div(
@@ -167,43 +99,71 @@ def get(req, pid: int, erro: str = ""):
                          valor=dados["gestor_email"]),
                 cls="linha-form",
             ),
+            cls="secao",
+        ),
+        Fieldset(
+            Legend("Identificação do produto"),
             Div(
-                Span("Unidades autorizadas", cls="rot"),
+                ui.campo("Nome comercial", "nome_comercial",
+                         valor=dados["nome_comercial"], obrigatório=True),
+                ui.campo("Nome do fabricante", "fabricante",
+                         valor=dados["fabricante"], obrigatório=True),
+                cls="linha-form",
+            ),
+            Div(
+                ui.campo("Números CAS", "numero_cas", valor=dados["numero_cas"],
+                         linhas=5, ajuda="Um número por linha."),
                 Div(
-                    *[
-                        Label(
-                            Input(type="checkbox", name="fabricas", value=n,
-                                  checked=(n in marcadas)),
-                            Span(n),
-                            cls="caixa-marcar",
-                        )
-                        for n in UNIDADES
-                    ],
-                    cls="grupo-marcar",
+                    ui.campo("Tipo de produto", "tipo_produto",
+                             valor=dados["tipo_produto"], opcoes=TIPOS_PRODUTO),
+                    ui.campo("Estado físico", "estado_fisico",
+                             valor=dados["estado_fisico"], opcoes=ESTADOS_FISICOS),
+                    cls="coluna-form",
                 ),
-                cls="campo",
+                cls="linha-dupla",
             ),
             cls="secao",
         ),
         Fieldset(
-            Legend("Segurança"),
+            Legend("Uso na planta"),
             Div(
-                ui.campo("Classificação GHS", "classificacao_ghs",
-                         valor=dados["classificacao_ghs"]),
-                ui.campo("Número ONU", "onu_numero", valor=dados["onu_numero"]),
+                ui.campo("Unidade solicitante", "unidade_solicitante",
+                         valor=dados["unidade_solicitante"], opcoes=UNIDADES,
+                         obrigatório=True, ajuda="Onde o produto é utilizado."),
+                ui.campo("Área solicitante", "area_solicitante",
+                         valor=dados["area_solicitante"], grupos=AREAS_POR_UNIDADE,
+                         obrigatório=True,
+                         ajuda="Escolha uma área da unidade selecionada."),
                 cls="linha-form",
             ),
             Div(
-                ui.campo("Inflamável", "inflamavel", valor=dados["inflamavel"],
-                         opcoes=[(k, v) for k, v in SIM_NAO.items()]),
-                ui.campo("Cancerígeno", "cancerigeno", valor=dados["cancerigeno"],
-                         opcoes=[(k, v) for k, v in SIM_NAO.items()]),
-                ui.campo("Ponto de fulgor", "ponto_fulgor", valor=dados["ponto_fulgor"],
-                         placeholder="Ex.: 42 °C", ajuda="Seção 9 da FDS."),
-                cls="linha-form",
+                ui.campo("Finalidade de uso", "aplicacao", valor=dados["aplicacao"],
+                         linhas=5,
+                         ajuda="Onde e como o produto será aplicado no processo."),
+                Div(
+                    ui.campo("Forma de aplicação", "forma_aplicacao",
+                             valor=dados["forma_aplicacao"], opcoes=FORMAS_APLICACAO,
+                             ajuda="Como o produto é aplicado no processo."),
+                    ui.campo("Prazo de utilização", "prazo_utilizacao",
+                             valor=dados["prazo_utilizacao"], opcoes=PRAZOS_UTILIZACAO),
+                    cls="coluna-form",
+                ),
+                cls="linha-dupla",
             ),
             Div(
-                Span("Classes de risco", cls="rot"),
+                ui.campo("Quantidade prevista", "consumo_estimado",
+                         valor=dados["consumo_estimado"],
+                         ajuda="Consumo em condições máximas."),
+                ui.campo("Unidade de medida", "unidade", valor=dados["unidade"],
+                         opcoes=UNIDADES_CONSUMO),
+                cls="linha-dupla",
+            ),
+            cls="secao",
+        ),
+        Fieldset(
+            Legend("Classificação de risco e controle"),
+            Div(
+                Span("Classe de risco", cls="rot"),
                 Div(
                     *[
                         Label(
@@ -218,11 +178,30 @@ def get(req, pid: int, erro: str = ""):
                 ),
                 cls="campo",
             ),
-            ui.campo("EPI recomendado", "epi_recomendado", valor=dados["epi_recomendado"],
-                     linhas=2),
-            ui.campo("Restrições de uso", "restricoes_uso", valor=dados["restricoes_uso"],
-                     linhas=2),
-            ui.campo("Observações", "observacoes", valor=dados["observacoes"], linhas=2),
+            Div(
+                ui.campo("Inflamável", "inflamavel", valor=dados["inflamavel"],
+                         opcoes=[(k, v) for k, v in SIM_NAO.items()]),
+                ui.campo("Cancerígeno", "cancerigeno", valor=dados["cancerigeno"],
+                         opcoes=[(k, v) for k, v in SIM_NAO.items()]),
+                ui.campo("Ponto de fulgor", "ponto_fulgor", valor=dados["ponto_fulgor"],
+                         placeholder="Ex.: 32 °C",
+                         ajuda="Obrigatório quando o produto for inflamável "
+                               "(seção 9 da FDS)."),
+                cls="linha-form",
+            ),
+            Div(
+                ui.campo("Classificação GHS", "classificacao_ghs",
+                         valor=dados["classificacao_ghs"]),
+                ui.campo("Número ONU", "onu_numero", valor=dados["onu_numero"],
+                         ajuda="Deixe vazio se não aplicável."),
+                cls="linha-form",
+            ),
+            cls="secao",
+        ),
+        Fieldset(
+            Legend("Observações"),
+            ui.campo("Observações", "observacoes", valor=dados["observacoes"], linhas=3,
+                     ajuda="Informações complementares para os aprovadores."),
             cls="secao",
         ),
         Fieldset(
@@ -291,7 +270,6 @@ async def post(req, pid: int):
     usuario = eu(req)
     form = await req.form()
     dados = {k: (v.strip() if isinstance(v, str) else v) for k, v in form.items()}
-    dados["fabricas"] = [f for f in form.getlist("fabricas") if f in UNIDADES]
     dados["controles"] = _ler_controles(form)
     dados["riscos"] = [r for r in form.getlist("riscos") if r in CLASSES_RISCO]
 
@@ -307,17 +285,13 @@ async def post(req, pid: int):
             )
         dados["cas"] = cas
 
-    expostos = (dados.get("funcionarios_expostos") or "").strip()
-    if expostos:
-        if not expostos.isdigit():
+    for obrigatorio, rotulo in (("nome_comercial", "Nome comercial"),
+                                ("fabricante", "Nome do fabricante")):
+        if obrigatorio in dados and not dados[obrigatorio]:
             return RedirectResponse(
-                _msg(f"/produtos/{pid}/editar", "erro",
-                     "Funcionários expostos deve ser um número (ex.: 4)."),
+                _msg(f"/produtos/{pid}/editar", "erro", f"{rotulo} é obrigatório."),
                 status_code=303,
             )
-        dados["funcionarios_expostos"] = int(expostos)
-    else:
-        dados["funcionarios_expostos"] = None
 
     if dados.get("inflamavel") == "SIM" and not (dados.get("ponto_fulgor") or "").strip():
         return RedirectResponse(
@@ -326,19 +300,24 @@ async def post(req, pid: int):
             status_code=303,
         )
 
-    # A área precisa pertencer a alguma das unidades autorizadas do produto.
-    # Na edição o produto pode estar liberado em mais de uma unidade, então
-    # basta a área ser de uma delas.
+    # A área precisa ser da unidade escolhida. A unidade solicitante também
+    # passa a ser a unidade autorizada do produto (como no cadastro).
+    unidade = (dados.get("unidade_solicitante") or "").strip()
     area = (dados.get("area_solicitante") or "").strip()
-    if area and dados["fabricas"] and not any(
-        par_valido(u, area) for u in dados["fabricas"]
-    ):
-        return RedirectResponse(
-            _msg(f"/produtos/{pid}/editar", "erro",
-                 f'A área "{area}" não pertence a nenhuma das unidades '
-                 "autorizadas deste produto."),
-            status_code=303,
-        )
+    if unidade:
+        if unidade not in UNIDADES:
+            return RedirectResponse(
+                _msg(f"/produtos/{pid}/editar", "erro", "Escolha uma unidade válida."),
+                status_code=303,
+            )
+        if area and not par_valido(unidade, area):
+            return RedirectResponse(
+                _msg(f"/produtos/{pid}/editar", "erro",
+                     f'A área "{area}" não pertence à unidade {unidade}. '
+                     "Escolha uma área da unidade selecionada."),
+                status_code=303,
+            )
+        dados["fabricas"] = [unidade]
 
     with db_session() as s:
         produto = s.get(Produto, pid)
