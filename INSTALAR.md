@@ -15,11 +15,11 @@ digite `powershell`, Enter) e cole:
 
 ```powershell
 cd ~\Documents
-git clone https://github.com/RafaelRizzoo/Gerenciamento-de-Laborat-rio.git
+git clone <endereço do repositório>
 ```
 
-**Se não tiver Git** — na página do projeto no GitHub, botão verde
-**Code → Download ZIP**, e extraia a pasta em Documentos. Funciona igual;
+**Se não tiver Git** — na página do projeto no repositório, use a opção
+**Download ZIP**, e extraia a pasta em Documentos. Funciona igual;
 a única diferença é que, para atualizar, é preciso baixar o ZIP novo.
 
 ## 2. Ligar o sistema
@@ -84,17 +84,9 @@ libera a porta — responda que sim para redes privadas.
 biblioteca de documentos, kit ambiental e até o cadastro de um produto novo
 funcionam sem entrar com usuário.
 
-**Para aprovar solicitações** é preciso entrar. Usuários de teste:
-
-| E-mail | Senha | Papel |
-|---|---|---|
-| jusilva@tenaris.com | `123456` | Administradora (vê tudo) |
-| ana.silva@tenaris.com | `tenaris123` | Solicitante |
-| bruno.costa@tenaris.com | `tenaris123` | Meio Ambiente |
-| carla.mendes@tenaris.com | `tenaris123` | Saúde |
-| fabio.nunes@tenaris.com | `tenaris123` | Segurança |
-| diego.ramos@tenaris.com | `tenaris123` | Químico Responsável |
-| eduardo.lima@tenaris.com | `tenaris123` | Aprovador Final |
+**Para aprovar solicitações** é preciso entrar com um usuário cadastrado no
+sistema. Os usuários iniciais são criados pelo `scripts/seed.py`; troque as
+senhas provisórias no primeiro acesso.
 
 ---
 
@@ -108,7 +100,7 @@ próprio computador.
 No arquivo `gestao_quimicos.db`, dentro da pasta do projeto. Atualizar o
 sistema não apaga nada.
 
-**O que eu cadastrar aparece para a Julia?**
+**O que eu cadastrar aparece para as outras pessoas?**
 Não. Cada instalação tem o seu próprio banco, separado. Para todos verem os
 mesmos dados, o sistema precisaria ficar num servidor único — é um passo
 seguinte, se fizer sentido.
@@ -126,7 +118,7 @@ resolver na mão, feche a janela antiga.
 
 **Deu erro, e agora?**
 A própria janela preta mostra a mensagem. Tire um print dela e mande para o
-Julia.
+suporte de TI.
 
 **Posso ter os dois jeitos no mesmo computador?**
 Pode, mas não ao mesmo tempo: os dois usam a porta 5001, e cada um tem o seu

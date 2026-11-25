@@ -28,7 +28,7 @@ py -3 -m venv .venv
 ::    pela politica do PowerShell; chamar o python direto evita isso)
 .venv\Scripts\python.exe -m pip install -r requirements.txt
 
-:: 3) preparar o banco (cria tabelas e, se estiver vazio, carrega exemplos)
+:: 3) preparar o banco (cria tabelas e, se estiver vazio, carrega os dados iniciais)
 .venv\Scripts\python.exe -m scripts.preparar
 
 :: 4) subir a aplicacao
@@ -41,25 +41,20 @@ py -3 -m venv .venv
 
 </details>
 
-### Usuários de teste
+### Usuários iniciais
 
-| E-mail | Senha | Papel no fluxo |
-|---|---|---|
-| ana.silva@tenaris.com | `tenaris123` | Solicitante |
-| bruno.costa@tenaris.com | `tenaris123` | Meio Ambiente |
-| carla.mendes@tenaris.com | `tenaris123` | Saúde |
-| fabio.nunes@tenaris.com | `tenaris123` | Segurança |
-| diego.ramos@tenaris.com | `tenaris123` | Químico Responsável |
-| eduardo.lima@tenaris.com | `tenaris123` | Aprovador Final |
-| jusilva@tenaris.com | `123456` | Administradora (vê tudo) |
+Na primeira carga, o `scripts/seed.py` cria um usuário para cada papel do
+fluxo (Solicitante, Meio Ambiente, Saúde, Segurança, Químico Responsável,
+Aprovador Final) e um Administrador. Os e-mails e as senhas provisórias estão
+nesse arquivo. Troque todas as senhas antes de usar de verdade.
 
 As quatro áreas (Meio Ambiente, Saúde, Segurança e Químico Responsável)
 avaliam **em paralelo, sem ordem entre elas**. O Aprovador Final só entra
 depois que todas concluíram; qualquer reprovação encerra o processo.
 
 Para testar o fluxo completo: cadastre um produto (não precisa de login),
-depois entre como Bruno, Carla, Fábio e Diego, aprove em cada área, e feche
-como Eduardo.
+depois entre com o usuário de cada área, aprove, e feche com o Aprovador
+Final.
 
 Para testar a parte pública, basta **não entrar** (ou clicar em *Sair*) e
 navegar pela página inicial.
@@ -126,11 +121,11 @@ O código segue o padrão **MVC**. Cada pasta tem um papel:
 | `src/config.py` / `.env` | Configuração (banco, SMTP, uploads) |
 | `src/database.py` | Conexão com o banco e criação das tabelas |
 | `src/security.py` | Hash de senha (PBKDF2-SHA256) |
-| `scripts/` | `preparar.py` (cria/atualiza tabelas e carrega exemplos se o banco estiver vazio), `migrar_fluxo.py`, `seed.py`, `importar_fds.py`, `lembretes.py` |
+| `scripts/` | `preparar.py` (cria/atualiza tabelas e carrega os dados iniciais se o banco estiver vazio), `migrar_fluxo.py`, `seed.py`, `importar_fds.py`, `lembretes.py` |
 | `static/styles.css` | Identidade visual Tenaris |
 | `static/img/hero.jpg` | Imagem de fundo da página inicial (substituível) |
 | `iniciar.bat` | Instala o que falta, atualiza o código e liga o sistema |
-| `INSTALAR.md` / `COMECAR.md` | Guias de instalação para quem só vai usar |
+| `INSTALAR.md` | Guia de instalação para quem só vai usar |
 
 Os scripts rodam a partir da raiz do projeto, por exemplo `python -m scripts.seed`.
 

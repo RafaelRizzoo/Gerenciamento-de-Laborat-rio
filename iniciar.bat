@@ -9,7 +9,7 @@ rem  iniciar.bat - roda o sistema SEM Docker (so com Python).
 rem
 rem   iniciar.bat            atualiza, prepara e liga o sistema
 rem   iniciar.bat backup     salva uma copia do banco nesta pasta
-rem   iniciar.bat zerar      APAGA o banco e recomeca com os exemplos
+rem   iniciar.bat zerar      APAGA o banco e recomeca do zero
 rem
 rem  Enquanto esta janela estiver aberta, o sistema esta no ar.
 rem  Para desligar: feche a janela (ou Ctrl+C).
@@ -24,10 +24,9 @@ echo.
 
 if /i "%~1"=="backup"   goto backup
 if /i "%~1"=="zerar"    goto zerar
-if /i "%~1"=="exemplos" goto exemplos
 if not "%~1"=="" (
     echo Opcao desconhecida: %~1
-    echo Use: iniciar.bat [backup^|zerar^|exemplos]
+    echo Use: iniciar.bat [backup^|zerar]
     echo.
     pause
     exit /b 1
@@ -157,24 +156,6 @@ if not exist "gestao_quimicos.db" (
 call :carimbo
 copy /y "gestao_quimicos.db" "backup_quimicos_!CARIMBO!.db" >nul
 echo Copia salva nesta pasta: backup_quimicos_!CARIMBO!.db
-echo.
-pause
-exit /b 0
-
-
-rem =====================================================================
-rem  Solicitacoes de exemplo, para demonstracao
-rem =====================================================================
-:exemplos
-if not exist "%PY%" (
-    echo Rode o iniciar.bat uma vez antes ^(sem opcao^) para preparar o ambiente.
-    echo.
-    pause
-    exit /b 1
-)
-echo Criando as solicitacoes de exemplo a partir das FDS reais...
-echo.
-"%PY%" -m scripts.exemplos_demo
 echo.
 pause
 exit /b 0
@@ -329,7 +310,7 @@ echo.
 echo [ERRO] Nao consegui instalar as bibliotecas.
 echo        Quase sempre e' falta de internet ou bloqueio do proxy da empresa.
 echo        Tente de novo conectada a internet; se persistir, mande esta tela
-echo        para a Julia.
+echo        para o suporte de TI.
 echo.
 pause
 exit /b 1
@@ -337,7 +318,7 @@ exit /b 1
 :erro_banco
 echo.
 echo [ERRO] Falha ao preparar o banco de dados ^(mensagem acima^).
-echo        Mande esta tela para a Julia.
+echo        Mande esta tela para o suporte de TI.
 echo.
 pause
 exit /b 1

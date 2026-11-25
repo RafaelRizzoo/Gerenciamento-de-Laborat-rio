@@ -279,7 +279,6 @@ EXTRAS = {
         "en": "Browsing products and SDS does not require a login:",
         "es": "La consulta de productos y FDS no exige inicio de sesión:",
     },
-    "Usuários de teste:": {"en": "Test users:", "es": "Usuarios de prueba:"},
     "... senha": {"en": "... password", "es": "... contraseña"},
     "Banco:": {"en": "Database:", "es": "Base de datos:"},
     "Servidor de e-mail (SMTP) não configurado: as notificações estão sendo": {

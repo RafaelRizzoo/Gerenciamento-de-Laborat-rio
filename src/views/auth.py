@@ -1,6 +1,6 @@
 """Tela de login."""
 
-from fasthtml.common import A, B, Button, Code, Div, Form, H2, I, Input, P, Span
+from fasthtml.common import A, B, Button, Div, Form, H2, I, Input, P, Span
 
 from src import config
 from src.views import componentes as ui, idiomas
@@ -44,13 +44,6 @@ def _tela_login(mensagem: str | None = None, email: str = "", proximo: str = "/"
                         P(
                             "Consulta de produtos e FDS não exige login: ",
                             A("voltar ao início", href="/"),
-                        ),
-                        Div(
-                            "Usuários de teste: ",
-                            Code("ana.silva@tenaris.com"),
-                            " ... senha ",
-                            Code("tenaris123"),
-                            cls="pequeno",
                         ),
                         cls="login-dicas",
                     ),
