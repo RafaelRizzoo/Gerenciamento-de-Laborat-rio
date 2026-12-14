@@ -58,7 +58,6 @@ from src.services.recursos import (  # noqa: F401
     registrar_download,
 )
 from src.services.aprovadores import (  # noqa: F401
-    _senha_provisoria,
     adicionar_aprovador,
     aprovadores_da_area,
     areas_gerenciaveis,

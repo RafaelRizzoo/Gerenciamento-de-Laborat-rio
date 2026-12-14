@@ -50,6 +50,7 @@ def ficha_produto(produto, publico: bool = False):
             "Identificação do produto",
             ui.item_ficha("Nome comercial", B(produto.nome_comercial)),
             ui.item_ficha("Nome do fabricante", produto.fabricante),
+            ui.item_ficha("Número SAP", produto.numero_sap),
             ui.item_ficha(
                 "Números CAS",
                 Div(*[Span(c, cls="chip") for c in produto.cas_numeros], cls="chips")

@@ -131,8 +131,7 @@ def _filtros_fds(q, fabrica, area, tipo_produto, orgao, situacao, solicitante=""
             ui.campo("Tipo de produto", "tipo_produto", valor=tipo_produto, opcoes=TIPOS_PRODUTO),
             ui.campo(
                 "Produto controlado", "orgao", valor=orgao,
-                opcoes=[("QUALQUER", "Qualquer órgão")]
-                + [(k, v) for k, v in ORGAOS_CONTROLADORES.items()],
+                opcoes=[(k, v) for k, v in ORGAOS_CONTROLADORES.items()],
             ),
             ui.campo(
                 "Situação da FDS", "situacao", valor=situacao,

@@ -9,7 +9,11 @@ Regras de navegacao adotadas:
 
 from urllib.parse import quote_plus
 
-from fasthtml.common import *  # noqa: F403
+from fasthtml.common import (
+    A, B, Button, Div, Footer, Form, H1, H3, Header, I, Img, Input, Label,
+    Link, Main, Meta, Nav, NotStr, Optgroup, Option, P, Section, Select,
+    Span, Textarea, Title,
+)
 
 from src import config
 from src.views import idiomas

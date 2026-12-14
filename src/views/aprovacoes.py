@@ -40,8 +40,8 @@ def _gaveta_novo_aprovador(areas_geridas: list):
             ),
             P(
                 "A pessoa passa a receber os avisos da área e pode registrar "
-                "parecer. Se ela ainda não tiver acesso, o sistema cria o "
-                "cadastro e gera uma senha provisória.",
+                "parecer. Se ela ainda não tiver cadastro aqui, o sistema cria "
+                "o acesso. Ela entra com o usuário e a senha corporativos.",
                 cls="pequeno texto-mudo",
             ),
             Form(

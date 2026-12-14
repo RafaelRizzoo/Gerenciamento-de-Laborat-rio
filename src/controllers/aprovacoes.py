@@ -1,6 +1,6 @@
 """Minhas solicitações, fila de aprovação e aprovadores por área."""
 
-from fasthtml.common import A, B, Button, Div, Form, H2, P, RedirectResponse, Span
+from fasthtml.common import A, Button, Div, Form, H2, RedirectResponse, Span
 from sqlalchemy import desc, select
 
 from src import services as servicos
@@ -77,7 +77,7 @@ async def post(req, pid: int):
 
 
 @rt("/aprovacoes")
-def get(req, sess, status: str = "", fabrica: str = "",
+def get(req, status: str = "", fabrica: str = "",
         de: str = "", ate: str = "", q: str = "", ok: str = "", erro: str = ""):
     """Gestão do fluxo de aprovação. Exige login."""
     barrado = exigir_login(req)
@@ -157,41 +157,10 @@ def get(req, sess, status: str = "", fabrica: str = "",
         action="/aprovacoes",
     )
 
-    # A senha provisória aparece uma única vez, para quem acabou de cadastrar.
-    criado = sess.pop("senha_nova", None)
-    aviso_senha = (
-        Div(
-            Div(H2("Acesso criado"), cls="card-titulo"),
-            P(
-                B(criado["nome"]), " já pode entrar no sistema. Passe estes dados "
-                "para a pessoa — a senha aparece só desta vez.",
-            ),
-            Div(
-                Div(Div("E-mail", cls="rot"), Div(criado["email"], cls="val mono"),
-                    cls="item"),
-                Div(Div("Senha provisória", cls="rot"),
-                    Div(criado["senha"], cls="val mono senha-nova"), cls="item"),
-                cls="ficha",
-            ),
-            P(
-                "No primeiro acesso o sistema pede para ela trocar por uma senha "
-                "própria. O aviso também ficou registrado em ",
-                A("Notificações", href="/notificacoes"),
-                ", e vai por e-mail assim que o servidor da Tenaris estiver "
-                "configurado.",
-                cls="pequeno texto-mudo",
-            ),
-            cls="card destaque-senha",
-        )
-        if criado and criado.get("senha")
-        else None
-    )
-
     return ui.pagina(
         "Aprovações",
         ui.alerta(ok, "sucesso") if ok else None,
         ui.alerta(erro, "erro") if erro else None,
-        aviso_senha,
         painel,
         Div(filtros, cls="card"),
         Div(
@@ -218,7 +187,7 @@ def _erro_aprovadores(texto: str):
 
 
 @rt("/aprovadores/novo")
-async def post(req, sess):
+async def post(req):
     """Cadastra uma pessoa e já a vincula a uma área, pela gaveta lateral."""
     barrado = exigir_login(req)
     if barrado:
@@ -247,20 +216,16 @@ async def post(req, sess):
                 "Você só pode incluir aprovadores nas áreas que gerencia."
             )
         try:
-            pessoa, senha = servicos.criar_aprovador(s, area, nome, email, setor, autor)
+            pessoa, _ = servicos.criar_aprovador(s, area, nome, email, setor, autor)
         except ValueError as exc:
             return _erro_aprovadores(str(exc))
-        dados = {"nome": pessoa.nome, "email": pessoa.email, "senha": senha}
+        nome_pessoa = pessoa.nome
         rotulo = dict(FLUXO_APROVACAO).get(area, area)
 
-    if senha:
-        # A senha provisória não vai pela URL nem por e-mail: fica guardada na
-        # sessão de quem cadastrou e aparece uma única vez na próxima tela.
-        sess["senha_nova"] = dados
-        return RedirectResponse("/aprovacoes", status_code=303)
     return RedirectResponse(
         _msg("/aprovacoes", "ok",
-             f"{dados['nome']} passou a aprovar por {rotulo} com o acesso que já tinha."),
+             f"{nome_pessoa} passou a aprovar por {rotulo}. "
+             "A pessoa entra com o usuário e a senha corporativos."),
         status_code=303,
     )
 

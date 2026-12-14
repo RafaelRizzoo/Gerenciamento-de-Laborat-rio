@@ -196,6 +196,9 @@ def get(req, sess, pid: int, ok: str = "", erro: str = ""):
             [] if publico else servicos.areas_para_decidir(s, u_atual, produto)
         )
         pode = bool(areas_permitidas)
+        # Quem é aprovador de alguma área (pendente ou não) pode completar a
+        # ficha a partir da própria página de decisão.
+        e_aprovador = bool(u_atual and servicos.areas_do_usuario(s, u_atual))
         # Renovação: o responsável pelo produto manda de volta para a aprovação
         # quando faltam 6 meses ou menos para vencer (ou já venceu).
         pode_renovar = (
@@ -614,6 +617,18 @@ def get(req, sess, pid: int, ok: str = "", erro: str = ""):
             ui.linha_fluxo(produto),
             cls="card",
         ),
+        Div(
+            Div(H2("Ficha do produto"), cls="card-titulo"),
+            P(
+                "Confira e complete os dados antes de decidir, como o número SAP. "
+                "Toda alteração fica registrada no histórico.",
+                cls="pequeno texto-mudo",
+            ),
+            A("Editar ficha", href=f"/produtos/{produto.id}/editar", cls="btn secundario"),
+            cls="card",
+        )
+        if e_aprovador
+        else None,
         cartao_epi,
         cartao_troca_tecnico,
         # O cartão só aparece para quem tem alguma área pendente nesta
@@ -670,7 +685,7 @@ def get(req, sess, pid: int, ok: str = "", erro: str = ""):
         subtitulo=f"{produto.codigo_interno} - {produto.fabricante}",
         acoes=[
             A("Editar ficha", href=f"/produtos/{produto.id}/editar", cls="btn")
-            if not publico
+            if e_aprovador
             else None,
             A("Ver todos os produtos", href="/produtos", cls="btn secundario"),
         ],

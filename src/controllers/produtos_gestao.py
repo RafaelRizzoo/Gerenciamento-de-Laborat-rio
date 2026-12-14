@@ -45,12 +45,22 @@ from src.web import eu, exigir_login, exigir_papel, rt
 
 @rt("/produtos/{pid}/editar")
 def get(req, pid: int, erro: str = ""):
-    """Edita identificação, aplicação e controle regulatório de um produto."""
+    """Edita identificação, aplicação e controle regulatório de um produto.
+
+    Só quem aprova por alguma área pode editar - o solicitante e outros
+    usuários logados não."""
     barrado = exigir_login(req)
     if barrado:
         return barrado
     usuario = eu(req)
     with db_session() as s:
+        u_atual = s.get(Usuario, usuario.id)
+        if not servicos.areas_do_usuario(s, u_atual):
+            return RedirectResponse(
+                _msg(f"/produtos/{pid}", "erro",
+                     "Só aprovadores podem editar a ficha do produto."),
+                status_code=303,
+            )
         produto = s.get(Produto, pid)
         if not produto:
             return ui.pagina("Produto não encontrado",
@@ -59,6 +69,7 @@ def get(req, pid: int, erro: str = ""):
         dados = {
             "nome_comercial": produto.nome_comercial,
             "fabricante": produto.fabricante or "",
+            "numero_sap": produto.numero_sap or "",
             "tipo_produto": produto.tipo_produto or "",
             "numero_cas": "\n".join(produto.cas_numeros),
             "estado_fisico": produto.estado_fisico or "",
@@ -108,6 +119,11 @@ def get(req, pid: int, erro: str = ""):
                          valor=dados["nome_comercial"], obrigatório=True),
                 ui.campo("Nome do fabricante", "fabricante",
                          valor=dados["fabricante"], obrigatório=True),
+                cls="linha-form",
+            ),
+            Div(
+                ui.campo("Número SAP", "numero_sap", valor=dados["numero_sap"],
+                         ajuda="Código do produto no SAP. Pode ser preenchido pelo aprovador."),
                 cls="linha-form",
             ),
             Div(
@@ -268,6 +284,13 @@ async def post(req, pid: int):
     if barrado:
         return barrado
     usuario = eu(req)
+    with db_session() as s:
+        if not servicos.areas_do_usuario(s, s.get(Usuario, usuario.id)):
+            return RedirectResponse(
+                _msg(f"/produtos/{pid}", "erro",
+                     "Só aprovadores podem editar a ficha do produto."),
+                status_code=303,
+            )
     form = await req.form()
     dados = {k: (v.strip() if isinstance(v, str) else v) for k, v in form.items()}
     dados["controles"] = _ler_controles(form)

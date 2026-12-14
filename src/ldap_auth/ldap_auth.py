@@ -104,7 +104,7 @@ GC_USE_SSL = (
 )
 
 GC_VALIDATE_CERTIFICATE = (
-    os.getenv("GC_VALIDATE_CERTIFICATE", "false")
+    os.getenv("GC_VALIDATE_CERTIFICATE", "true")
     .strip()
     .lower()
     == "true"

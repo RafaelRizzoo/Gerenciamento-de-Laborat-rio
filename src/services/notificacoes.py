@@ -13,7 +13,6 @@ from src import config
 from src.models import (
     FDS_VALIDADE_ANOS,
     AREAS_APROVACAO,
-    ETAPA_FINAL,
     FLUXO_APROVACAO,
     AreaAprovador,
     Notificacao,
@@ -305,29 +304,19 @@ def notificar_renovacao(sessao, produto: Produto, autor: Usuario):
     notificar(sessao, produto.solicitante.email, assunto, corpo, produto.id)
 
 
-def notificar_novo_aprovador(sessao, usuario: Usuario, area: str,
-                             senha_provisoria: str | None = None):
+def notificar_novo_aprovador(sessao, usuario: Usuario, area: str):
     """Avisa a pessoa que ela passou a responder por uma área de aprovação.
 
-    Quando o cadastro é novo, o texto traz a orientação de definir a própria
-    senha. Enquanto o SMTP da Tenaris não estiver configurado, a mensagem fica
-    registrada em /notificacoes e a senha provisória é mostrada na tela de quem
-    fez o cadastro - ela nunca viaja por e-mail.
+    O acesso é o mesmo usuário e senha corporativos de sempre (LDAP). Nenhuma
+    senha vai na mensagem.
     """
     rotulo = dict(FLUXO_APROVACAO).get(area, area)
     assunto = f"[Produtos Químicos] Você é aprovador(a) de {rotulo}"
-    if senha_provisoria:
-        meio = (
-            "Seu acesso foi criado. Entre com o e-mail deste aviso e a senha "
-            "provisória que a pessoa responsável pelo cadastro vai lhe passar. "
-            "No primeiro acesso o sistema pede para você definir uma senha sua."
-        )
-    else:
-        meio = (
-            "Você já tinha acesso ao sistema: use a mesma senha de sempre. "
-            "A novidade é que agora as solicitações desta área também aparecem "
-            "para você em Aprovações."
-        )
+    meio = (
+        "Para entrar, use o seu usuário e a sua senha corporativos, os mesmos "
+        "que você usa na rede. As solicitações desta área passam a aparecer "
+        "para você em Aprovações."
+    )
     corpo = (
         f"Olá {usuario.nome},\n\n"
         f"Você passou a responder pela área de {rotulo} no sistema de Gestão de "

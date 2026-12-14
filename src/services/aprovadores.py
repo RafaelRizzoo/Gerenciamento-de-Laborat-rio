@@ -50,14 +50,6 @@ def pode_gerenciar_area(sessao, usuario: Usuario, area: str) -> bool:
     return area in areas_gerenciaveis(sessao, usuario)
 
 
-def _senha_provisoria() -> str:
-    """Senha temporária legível, para ser ditada ou colada uma única vez."""
-    alfabeto = "ABCDEFGHJKLMNPQRSTUVWXYZ"  # sem I e O, que se confundem com 1 e 0
-    letras = "".join(secrets.choice(alfabeto) for _ in range(4))
-    numeros = "".join(secrets.choice("23456789") for _ in range(4))
-    return f"{letras}-{numeros}"
-
-
 def definir_senha(sessao, usuario: Usuario, nova: str) -> Usuario:
     """Troca a senha e tira a marca de senha provisória."""
     usuario.senha_hash = gerar_hash(nova)
@@ -72,9 +64,9 @@ def criar_aprovador(sessao, area: str, nome: str, email: str,
                     setor: str | None = None, autor=None) -> tuple[Usuario, str | None]:
     """Cadastra a pessoa e já a vincula à área.
 
-    Devolve (usuário, senha_provisória). A senha vem preenchida só quando o
-    usuário foi criado agora - para quem já tinha cadastro, nada muda na
-    senha, apenas o vínculo com a área.
+    Devolve (usuário, None). O acesso é sempre o corporativo (LDAP), então
+    nenhuma senha provisória é gerada. A conta local recebe um hash aleatório
+    só para cumprir o campo obrigatório, e ninguém consegue entrar com ele.
     """
     email = (email or "").strip().lower()
     nome = (nome or "").strip()
@@ -84,22 +76,20 @@ def criar_aprovador(sessao, area: str, nome: str, email: str,
         raise ValueError("Área de aprovação inválida.")
 
     existente = sessao.scalar(select(Usuario).where(Usuario.email == email))
-    senha = None
     if existente:
         usuario = existente
         usuario.ativo = True
         if setor and not usuario.setor:
             usuario.setor = setor
     else:
-        senha = _senha_provisoria()
         usuario = Usuario(
             nome=nome,
             email=email,
-            senha_hash=gerar_hash(senha),
+            senha_hash=gerar_hash(secrets.token_urlsafe(32)),
             papel=area,
             setor=setor or None,
             ativo=True,
-            precisa_trocar_senha=True,
+            precisa_trocar_senha=False,
         )
         sessao.add(usuario)
         sessao.flush()
@@ -112,8 +102,8 @@ def criar_aprovador(sessao, area: str, nome: str, email: str,
         )
 
     adicionar_aprovador(sessao, area, usuario, autor=autor)
-    notificacoes.notificar_novo_aprovador(sessao, usuario, area, senha)
-    return usuario, senha
+    notificacoes.notificar_novo_aprovador(sessao, usuario, area)
+    return usuario, None
 
 
 def adicionar_aprovador(sessao, area: str, usuario: Usuario, autor=None) -> AreaAprovador:

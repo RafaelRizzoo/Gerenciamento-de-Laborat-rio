@@ -186,7 +186,6 @@ def get(req, rid: int, ok: str = "", erro: str = ""):
                 voltar="/recursos",
             )
         atual = recurso.arquivo_atual
-        anteriores = recurso.versoes_anteriores
 
     ficha = Div(
         ui.item_ficha("Categoria", recurso.secao_label),

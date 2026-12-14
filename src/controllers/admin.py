@@ -25,7 +25,7 @@ from src.security import gerar_hash
 from src.utilitarios import _msg
 from src.views import componentes as ui
 from src.views.listagens import _tabela_eventos
-from src.web import eu, exigir_papel, pend, rt
+from src.web import eu, exigir_login, exigir_papel, pend, rt
 
 
 @rt("/usuarios")
@@ -118,6 +118,10 @@ async def post(req):
 
 @rt("/notificacoes")
 def get(req):
+    # Caixa de saída traz destinatários e assuntos de e-mails internos: só Admin.
+    barrado = exigir_papel(req, "ADMIN")
+    if barrado:
+        return barrado
     usuario = eu(req)
     with db_session() as s:
         itens = list(
@@ -175,6 +179,10 @@ def get(req):
 
 @rt("/auditoria")
 def get(req, q: str = ""):
+    # O log de ações mostra quem fez o quê: exige login, como o histórico de cada produto.
+    barrado = exigir_login(req)
+    if barrado:
+        return barrado
     usuario = eu(req)
     with db_session() as s:
         consulta = select(LogAuditoria).order_by(desc(LogAuditoria.criado_em)).limit(300)

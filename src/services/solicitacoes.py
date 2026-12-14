@@ -278,7 +278,7 @@ def atualizar_ficha(sessao, produto: Produto, dados: dict, usuario: Usuario) -> 
     """Atualiza os dados de identificação, aplicação e controle regulatório."""
     campos = (
         "nome_comercial", "fabricante", "unidade_solicitante",
-        "nome_tecnico", "categoria", "tipo_produto",
+        "nome_tecnico", "categoria", "tipo_produto", "numero_sap",
         "composicao", "estado_fisico", "aplicacao", "processo",
         "necessidade_uso", "forma_aplicacao",
         "terceiro_nome", "terceiro_empresa", "gestor_contrato", "gestor_email",

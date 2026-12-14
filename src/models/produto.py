@@ -56,6 +56,9 @@ class Produto(Base):
     numero_cas: Mapped[str | None] = mapped_column(Unicode(60), nullable=True)
     composicao: Mapped[str | None] = mapped_column(UnicodeText, nullable=True)
     estado_fisico: Mapped[str | None] = mapped_column(Unicode(40), nullable=True)
+    # Código do produto no SAP. Não entra no cadastro: o aprovador preenche
+    # na ficha, antes ou depois do parecer.
+    numero_sap: Mapped[str | None] = mapped_column(Unicode(40), nullable=True)
 
     # Uso na planta
     setor_solicitante: Mapped[str | None] = mapped_column(Unicode(120), nullable=True)

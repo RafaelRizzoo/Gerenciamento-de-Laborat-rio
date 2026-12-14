@@ -79,11 +79,21 @@ def _usuario_autorizado_na_aprovacao(
 
 
 @rt("/login")
-def exibir_login(proximo: str = "/aprovacoes"):
+def get(proximo: str = "/aprovacoes"):
     """Exibe a tela de autenticação corporativa.
 
     Por padrão, depois do login, a pessoa será encaminhada para
     a Área de Aprovação.
+
+    IMPORTANTE: a função precisa se chamar `get` (e a de baixo, `post`).
+    O FastHTML só liga a rota a um método HTTP específico quando o nome da
+    função é literalmente "get"/"post"/etc.; com qualquer outro nome, ele
+    registra a MESMA rota para todos os métodos, e a primeira a ser
+    declarada passa a responder por tudo - inclusive POST. Foi o que
+    acontecia aqui antes: o envio do formulário de login (POST) caía
+    sempre nesta função (GET), e a autenticação de baixo nunca era
+    chamada. Não renomeie para algo mais descritivo sem alterar também
+    o `@rt`, ou o login volta a quebrar silenciosamente.
     """
 
     return _tela_login(
@@ -92,7 +102,7 @@ def exibir_login(proximo: str = "/aprovacoes"):
 
 
 @rt("/login")
-async def autenticar_login(req, sess):
+async def post(req, sess):
     """Autentica no LDAP e verifica a autorização no banco.
 
     Fluxo realizado:
