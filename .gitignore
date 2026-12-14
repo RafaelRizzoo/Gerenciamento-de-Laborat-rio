@@ -1,46 +1,108 @@
-# Ambiente virtual
+# =============================================================
+# ARQUIVOS IGNORADOS PELO GIT
+#
+# Os arquivos e pastas listados abaixo nao devem ser enviados
+# para o repositorio do projeto.
+# =============================================================
+
+
+# =============================================================
+# AMBIENTE VIRTUAL DO PYTHON
+#
+# Contem as bibliotecas instaladas no computador.
+# O ambiente pode ser recriado usando o requirements.txt.
+# =============================================================
+
 .venv/
 venv/
 env/
 
-# Python
+
+# =============================================================
+# ARQUIVOS TEMPORARIOS DO PYTHON
+#
+# Sao criados automaticamente durante a execucao.
+# =============================================================
+
 __pycache__/
 *.py[cod]
 *.pyd
 .pytest_cache/
 
-# Configuracao local (contem credenciais) - use .env.example como modelo
-.env
 
-# Banco de dados local SQLite
+# =============================================================
+# CONFIGURACAO LOCAL
+#
+# O arquivo .env pode conter credenciais, senhas, chaves,
+# configuracoes do banco, SMTP e contas tecnicas do LDAP.
+# O .env.example permanece no projeto como modelo sem senhas.
+# =============================================================
+
+.env
+.env.local
+.env.production
+
+# Mantem o arquivo de exemplo disponivel no repositorio.
+!.env.example
+
+
+# =============================================================
+# BANCO DE DADOS LOCAL SQLITE
+#
+# Bancos locais, backups e arquivos temporarios nao devem ser
+# enviados ao repositorio.
+# =============================================================
+
 *.db
 *.db-journal
 *.sqlite
 *.sqlite3
 
-# Arquivos gerados / logs
+
+# =============================================================
+# ARQUIVOS GERADOS PELO SISTEMA
+#
+# Logs, uploads e arquivos temporarios sao gerados durante
+# a utilizacao da aplicacao.
+# =============================================================
+
 *.log
 uploads/
 temp/
 
-# IDE e editores
+
+# =============================================================
+# EDITORES E AMBIENTES DE DESENVOLVIMENTO
+#
+# Guardam configuracoes locais do VS Code, PyCharm e outros.
+# =============================================================
+
 .vscode/
 .idea/
 *.swp
 *~
 
-# Sistema operacional
+
+# =============================================================
+# ARQUIVOS DO SISTEMA OPERACIONAL
+#
+# Sao criados automaticamente pelo Windows e pelo macOS.
+# =============================================================
+
 Thumbs.db
 desktop.ini
 Desktop.ini
 .DS_Store
 
-# ---------------------------------------------------------------
-# Arquivos que NAO pertencem ao projeto
-# ---------------------------------------------------------------
-# O GitHub recusa qualquer arquivo acima de 100 MB, e um push recusado
-# derruba o envio inteiro - inclusive o codigo. Instaladores, videos e
-# paginas salvas do navegador nao entram no repositorio.
+
+# =============================================================
+# ARQUIVOS GRANDES QUE NAO PERTENCEM AO PROJETO
+#
+# O GitHub bloqueia arquivos individuais maiores que 100 MB.
+# Instaladores, arquivos compactados e videos nao devem entrar
+# no repositorio.
+# =============================================================
+
 *.exe
 *.msi
 *.iso
@@ -50,6 +112,13 @@ Desktop.ini
 *.mp4
 *.mov
 
-# Paginas salvas do navegador (geram uma pasta _files com centenas de arquivos)
+
+# =============================================================
+# PAGINAS SALVAS DO NAVEGADOR
+#
+# Paginas salvas podem gerar uma pasta "_files" com centenas
+# de imagens, scripts e outros arquivos.
+# =============================================================
+
 *_files/
 Instagram.html

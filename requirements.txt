@@ -1,7 +1,10 @@
 python-fasthtml>=0.12
 SQLAlchemy>=2.0
 python-dotenv>=1.0
-# Driver do SQL Server (necessario apenas quando DB_ENGINE=mssql)
+ldap3>=2.9.1
+
+# Driver do SQL Server, necessário apenas quando DB_ENGINE=mssql
 pyodbc>=5.1
-# Leitura da FDS em PDF (extracao automatica dos dados)
+
+# Leitura da FDS em PDF, extração automática dos dados
 pypdf>=3.17

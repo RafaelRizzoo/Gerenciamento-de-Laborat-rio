@@ -1,123 +1,309 @@
-"""Login, logout, idioma e troca de senha."""
+"""Login LDAP, logout e seleção de idioma.
+
+A autenticação utiliza o usuário e a senha corporativos.
+
+O LDAP confirma a identidade da pessoa, mas não libera o acesso
+automaticamente. Depois da autenticação, o sistema verifica se o
+e-mail retornado pelo LDAP pertence a um usuário ativo e autorizado
+como aprovador no banco de dados.
+
+A senha corporativa é usada apenas durante a autenticação e nunca
+é armazenada na sessão ou no banco deste sistema.
+"""
 
 from urllib.parse import unquote
 
-from fasthtml.common import A, Button, Div, Form, RedirectResponse
-from sqlalchemy import select
+from fasthtml.common import RedirectResponse
+from sqlalchemy import func, select
 
 from src import services as servicos
 from src.database import db_session
-from src.models import Usuario
-from src.security import verificar_senha
-from src.utilitarios import _msg
-from src.views import componentes as ui, idiomas
+from src.ldap_auth import LDAPAuthenticator
+from src.models import AreaAprovador, FLUXO_APROVACAO, Usuario
+from src.views import idiomas
 from src.views.auth import _tela_login
-from src.web import eu, logado, rt
+from src.web import rt
+
+
+# Cria o autenticador uma única vez quando a aplicação é iniciada.
+# As conexões com o LDAP serão abertas somente durante cada tentativa
+# de autenticação.
+autenticador_ldap = LDAPAuthenticator()
+
+
+def _usuario_autorizado_na_aprovacao(
+    sessao,
+    usuario: Usuario | None,
+) -> bool:
+    """Confirma se o usuário pode acessar a Área de Aprovação.
+
+    A autenticação LDAP sozinha não libera o acesso. A pessoa também
+    precisa estar ativa no banco e atender pelo menos uma destas regras:
+
+    1. possuir papel ADMIN;
+    2. possuir papel APROVADOR_FINAL;
+    3. possuir vínculo ativo na tabela area_aprovadores;
+    4. possuir, por compatibilidade, um papel correspondente a uma
+       das áreas do fluxo de aprovação.
+    """
+
+    # Usuário inexistente ou desativado nunca pode acessar a área.
+    if usuario is None or not usuario.ativo:
+        return False
+
+    # Administradores e aprovadores finais podem acessar todas as áreas.
+    if usuario.papel in ("ADMIN", "APROVADOR_FINAL"):
+        return True
+
+    # Verifica se existe um vínculo ativo entre o usuário e alguma
+    # área do fluxo de aprovação.
+    vinculo_ativo = sessao.scalar(
+        select(AreaAprovador.id).where(
+            AreaAprovador.usuario_id == usuario.id,
+            AreaAprovador.ativo.is_(True),
+        )
+    )
+
+    if vinculo_ativo is not None:
+        return True
+
+    # Mantém compatibilidade com cadastros antigos em que o nome
+    # da área está diretamente no campo papel, mas ainda não existe
+    # um vínculo na tabela area_aprovadores.
+    areas_validas = {
+        codigo
+        for codigo, _rotulo in FLUXO_APROVACAO
+    }
+
+    return usuario.papel in areas_validas
 
 
 @rt("/login")
-def get(proximo: str = "/"):
-    return _tela_login(proximo=proximo or "/")
+def exibir_login(proximo: str = "/aprovacoes"):
+    """Exibe a tela de autenticação corporativa.
+
+    Por padrão, depois do login, a pessoa será encaminhada para
+    a Área de Aprovação.
+    """
+
+    return _tela_login(
+        proximo=proximo or "/aprovacoes",
+    )
 
 
 @rt("/login")
-async def post(req, sess):
+async def autenticar_login(req, sess):
+    """Autentica no LDAP e verifica a autorização no banco.
+
+    Fluxo realizado:
+
+    1. recebe usuário e senha corporativos;
+    2. autentica a pessoa no LDAP;
+    3. obtém o e-mail corporativo retornado pelo diretório;
+    4. localiza o usuário correspondente no banco;
+    5. confirma que a pessoa é aprovadora;
+    6. grava somente o ID interno na sessão.
+    """
+
     form = await req.form()
-    email = (form.get("email") or "").strip().lower()
+
+    # O campo aceita matrícula Tenaris, usuário CFB
+    # ou e-mail corporativo.
+    login_corporativo = (
+        form.get("usuario") or ""
+    ).strip()
+
+    # A senha é utilizada somente durante a autenticação LDAP.
+    # A aplicação não guarda esse valor no banco nem na sessão.
     senha = form.get("senha") or ""
-    proximo = form.get("proximo") or "/"
-    with db_session() as s:
-        usuario = s.scalar(select(Usuario).where(Usuario.email == email))
-        if not usuario or not usuario.ativo or not verificar_senha(senha, usuario.senha_hash):
-            return _tela_login("E-mail ou senha inválidos.", email, proximo)
+
+    # Define a página que deverá ser aberta após o login.
+    proximo = (
+        form.get("proximo")
+        or "/aprovacoes"
+    )
+
+    # Remove qualquer sessão anterior antes da nova autenticação.
+    sess.pop("uid", None)
+
+    # Envia as credenciais ao LDAP corporativo.
+    sucesso, erro, dados_ldap = autenticador_ldap.authenticate(
+        login_corporativo,
+        senha,
+    )
+
+    # Remove a referência local à senha assim que a tentativa termina.
+    # Isso não apaga a memória imediatamente, mas evita uso posterior.
+    senha = None
+
+    # Quando o LDAP rejeita as credenciais, apresenta somente uma
+    # mensagem amigável. Detalhes técnicos não são exibidos na tela.
+    if not sucesso:
+        mensagem = (
+            erro.message
+            if erro
+            else "Não foi possível realizar a autenticação corporativa."
+        )
+
+        return _tela_login(
+            mensagem,
+            login_corporativo,
+            proximo,
+        )
+
+    # Proteção para o caso de uma implementação LDAP retornar sucesso
+    # sem devolver o dicionário com as informações do usuário.
+    if not isinstance(dados_ldap, dict):
+        return _tela_login(
+            "A autenticação foi concluída, mas os dados do usuário "
+            "não foram retornados pelo diretório corporativo.",
+            login_corporativo,
+            proximo,
+        )
+
+    # O e-mail retornado pelo LDAP será usado para encontrar a pessoa
+    # cadastrada como aprovadora no banco do sistema.
+    email_ldap = str(
+        dados_ldap.get("email") or ""
+    ).strip().lower()
+
+    # O LDAP precisa devolver um e-mail para que o sistema relacione
+    # a identidade corporativa ao cadastro interno do aprovador.
+    if not email_ldap:
+        return _tela_login(
+            "Sua conta foi autenticada, mas o LDAP não retornou seu "
+            "e-mail corporativo. Solicite a verificação do seu cadastro "
+            "no diretório corporativo.",
+            login_corporativo,
+            proximo,
+        )
+
+    with db_session() as sessao:
+        # Procura o e-mail ignorando diferenças entre letras maiúsculas,
+        # minúsculas e espaços registrados anteriormente.
+        usuario = sessao.scalar(
+            select(Usuario).where(
+                func.lower(
+                    func.trim(Usuario.email)
+                ) == email_ldap
+            )
+        )
+
+        # A pessoa pode existir no LDAP e ainda assim não estar
+        # cadastrada como aprovadora neste sistema.
+        if usuario is None:
+            return _tela_login(
+                "Seu usuário corporativo foi autenticado, mas não está "
+                "cadastrado como aprovador neste sistema.",
+                login_corporativo,
+                proximo,
+            )
+
+        # Impede o acesso de usuários desativados ou sem área ou papel
+        # de aprovação autorizado.
+        if not _usuario_autorizado_na_aprovacao(
+            sessao,
+            usuario,
+        ):
+            return _tela_login(
+                "Seu usuário corporativo foi autenticado, mas não possui "
+                "permissão para acessar a Área de Aprovação.",
+                login_corporativo,
+                proximo,
+            )
+
+        # Mantém o nome e o setor do cadastro alinhados aos dados
+        # atuais do diretório, sem alterar papel nem áreas de aprovação.
+        nome_ldap = str(
+            dados_ldap.get("display_name") or ""
+        ).strip()
+
+        setor_ldap = str(
+            dados_ldap.get("department") or ""
+        ).strip()
+
+        if nome_ldap:
+            usuario.nome = nome_ldap
+
+        if setor_ldap:
+            usuario.setor = setor_ldap
+
+        # Garante que o e-mail interno fique normalizado.
+        usuario.email = email_ldap
+
+        # A sessão guarda somente o ID interno usado pelas rotas
+        # existentes. A senha e os dados técnicos do LDAP não são salvos.
         sess["uid"] = usuario.id
-        servicos.registrar_log(s, "LOGIN", f"Acesso de {usuario.email}", usuario.id)
+
+        # Registra o acesso para auditoria sem armazenar senha,
+        # DN, grupos ou outros dados sensíveis do LDAP.
+        servicos.registrar_log(
+            sessao,
+            "LOGIN_LDAP",
+            f"Acesso LDAP de {usuario.email}",
+            usuario.id,
+        )
+
+    # Decodifica o destino informado pelo formulário.
     destino = unquote(proximo)
-    return RedirectResponse(destino if destino.startswith("/") else "/", status_code=303)
+
+    # Evita redirecionamentos para endereços externos.
+    # Somente caminhos internos iniciados por uma única barra são aceitos.
+    if (
+        not destino.startswith("/")
+        or destino.startswith("//")
+    ):
+        destino = "/aprovacoes"
+
+    return RedirectResponse(
+        destino,
+        status_code=303,
+    )
 
 
 @rt("/logout")
-def get(sess):
+def encerrar_sessao(sess):
+    """Encerra a sessão local da Área de Aprovação.
+
+    O logout não altera nem encerra a conta corporativa. Ele apenas
+    remove o acesso ativo dentro desta aplicação.
+    """
+
     sess.pop("uid", None)
-    return RedirectResponse("/", status_code=303)
+
+    return RedirectResponse(
+        "/",
+        status_code=303,
+    )
 
 
 @rt("/idioma/{codigo}")
-def get(req, sess, codigo: str):
+def alterar_idioma(req, sess, codigo: str):
+    """Altera o idioma da interface e retorna à página anterior."""
+
     sess["idioma"] = idiomas.definir(codigo)
+
     volta = req.headers.get("referer") or "/"
-    # Só aceita voltar para dentro do próprio sistema.
+
+    # Quando o navegador envia a URL completa, mantém somente
+    # o caminho interno da aplicação.
     if "://" in volta:
-        corte = volta.split("://", 1)[1]
-        volta = "/" + corte.split("/", 1)[1] if "/" in corte else "/"
-    return RedirectResponse(volta if volta.startswith("/") else "/", status_code=303)
+        parte_interna = volta.split("://", 1)[1]
 
+        volta = (
+            "/" + parte_interna.split("/", 1)[1]
+            if "/" in parte_interna
+            else "/"
+        )
 
-SENHA_MINIMA = 8
+    # Impede que o endereço de retorno abra um site externo.
+    if (
+        not volta.startswith("/")
+        or volta.startswith("//")
+    ):
+        volta = "/"
 
-
-@rt("/trocar-senha")
-def get(req, erro: str = "", ok: str = ""):
-    if not logado(req):
-        return RedirectResponse("/login?proximo=/trocar-senha", status_code=303)
-    usuario = eu(req)
-    obrigatoria = bool(getattr(usuario, "precisa_trocar_senha", False))
-
-    formulario = Form(
-        ui.campo("Senha atual", "atual", tipo="password", obrigatório=True,
-                 ajuda="A provisória que você recebeu." if obrigatoria else None),
-        ui.campo("Nova senha", "nova", tipo="password", obrigatório=True,
-                 ajuda=f"Pelo menos {SENHA_MINIMA} caracteres."),
-        ui.campo("Repita a nova senha", "confirma", tipo="password", obrigatório=True),
-        Div(
-            Button("Salvar senha", cls="btn verde", type="submit"),
-            A("Cancelar", href="/", cls="btn secundario") if not obrigatoria else None,
-            cls="barra-acoes",
-        ),
-        method="post",
-        action="/trocar-senha",
-    )
-
-    return ui.pagina(
-        "Trocar senha",
-        ui.alerta(erro, "erro") if erro else None,
-        ui.alerta(ok, "sucesso") if ok else None,
-        ui.alerta(
-            "Seu acesso foi criado com uma senha provisória. Escolha uma senha "
-            "sua para continuar.",
-            "aviso",
-        ) if obrigatoria else None,
-        Div(formulario, cls="card"),
-        usuario=usuario,
-        voltar=None if obrigatoria else "/",
-        subtitulo=usuario.email,
-    )
-
-
-@rt("/trocar-senha")
-async def post(req, sess):
-    if not logado(req):
-        return RedirectResponse("/login", status_code=303)
-    usuario = eu(req)
-    form = await req.form()
-    atual = form.get("atual") or ""
-    nova = form.get("nova") or ""
-    confirma = form.get("confirma") or ""
-
-    def voltar(texto):
-        return RedirectResponse(_msg("/trocar-senha", "erro", texto), status_code=303)
-
-    with db_session() as s:
-        pessoa = s.get(Usuario, usuario.id)
-        if not verificar_senha(atual, pessoa.senha_hash):
-            return voltar("A senha atual não confere.")
-        if len(nova) < SENHA_MINIMA:
-            return voltar(f"A nova senha precisa de pelo menos {SENHA_MINIMA} caracteres.")
-        if nova != confirma:
-            return voltar("As duas senhas digitadas não são iguais.")
-        if verificar_senha(nova, pessoa.senha_hash):
-            return voltar("A nova senha precisa ser diferente da atual.")
-        servicos.definir_senha(s, pessoa, nova)
     return RedirectResponse(
-        _msg("/", "ok", "Senha alterada. Bom trabalho!"), status_code=303
+        volta,
+        status_code=303,
     )
