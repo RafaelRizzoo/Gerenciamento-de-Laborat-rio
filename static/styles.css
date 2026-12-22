@@ -1213,3 +1213,22 @@ button.tirar:hover { text-decoration: underline; }
   .paginacao { gap: .4rem; }
   .paginacao .pag.seta { font-size: .8rem; }
 }
+
+/* Busca de pessoas no diretório corporativo (gaveta "Novo aprovador") */
+.busca-ldap { padding-bottom: .9rem; border-bottom: 1px solid var(--cinza-claro); }
+.busca-ldap-linha { display: flex; gap: .5rem; }
+.busca-ldap-linha input { flex: 1; min-width: 0; }
+.busca-ldap-res { display: flex; flex-direction: column; gap: .35rem; margin: .6rem 0; }
+.busca-ldap-item {
+  display: flex; flex-direction: column; align-items: flex-start; gap: .1rem;
+  width: 100%; text-align: left; font: inherit; cursor: pointer;
+  background: var(--branco); border: 1px solid var(--cinza-claro);
+  border-radius: 8px; padding: .55rem .75rem;
+}
+.busca-ldap-item:hover, .busca-ldap-item:focus-visible { border-color: var(--azul); background: var(--azul-suave); }
+.busca-ldap-item span { font-size: .8rem; color: var(--cinza-escuro); }
+
+/* Tela de Usuários: ações por linha */
+.acoes-usuario { display: flex; flex-direction: column; gap: .35rem; min-width: 12rem; }
+.acao-linha { display: flex; gap: .35rem; align-items: center; margin: 0; }
+.acao-linha select { flex: 1; min-width: 0; }

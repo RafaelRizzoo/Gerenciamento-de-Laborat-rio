@@ -7,7 +7,10 @@ from fasthtml.common import (
     Div,
     Form,
     H2,
+    Input,
+    Option,
     RedirectResponse,
+    Select,
     Span,
     Table,
     Tbody,
@@ -21,7 +24,6 @@ from sqlalchemy import desc, select
 from src import config, services as servicos
 from src.database import db_session
 from src.models import LogAuditoria, Notificacao, PAPEIS, Usuario
-from src.security import gerar_hash
 from src.utilitarios import _msg
 from src.views import componentes as ui
 from src.views.listagens import _tabela_eventos
@@ -36,8 +38,40 @@ def get(req, ok: str = "", erro: str = ""):
     usuario = eu(req)
     with db_session() as s:
         usuarios = list(s.scalars(select(Usuario).order_by(Usuario.nome)))
+
+    def acoes(u):
+        if u.id == usuario.id:
+            return Span("você", cls="pequeno texto-mudo")
+        return Div(
+            Form(
+                Select(
+                    *[Option(rotulo, value=chave, selected=(chave == u.papel))
+                      for chave, rotulo in PAPEIS.items()],
+                    name="papel",
+                    aria_label=f"Papel de {u.nome}",
+                ),
+                Button("Alterar", cls="btn pequeno secundario", type="submit"),
+                method="post",
+                action=f"/usuarios/{u.id}/papel",
+                cls="acao-linha",
+            ),
+            Form(
+                Input(type="hidden", name="ativo", value="0" if u.ativo else "1"),
+                Button(
+                    "Desativar" if u.ativo else "Ativar",
+                    cls="btn pequeno " + ("vermelho" if u.ativo else "verde"),
+                    type="submit",
+                ),
+                method="post",
+                action=f"/usuarios/{u.id}/ativo",
+                cls="acao-linha",
+            ),
+            cls="acoes-usuario",
+        )
+
     tabela = Table(
-        Thead(Tr(Th("Nome"), Th("E-mail"), Th("Papel"), Th("Setor"), Th("Situação"))),
+        Thead(Tr(Th("Nome"), Th("E-mail"), Th("Papel"), Th("Setor"), Th("Situação"),
+                 Th("Ações"))),
         Tbody(
             *[
                 Tr(
@@ -50,6 +84,7 @@ def get(req, ok: str = "", erro: str = ""):
                         if u.ativo
                         else Span("Inativo", cls="badge neutro")
                     ),
+                    Td(acoes(u)),
                 )
                 for u in usuarios
             ]
@@ -59,14 +94,14 @@ def get(req, ok: str = "", erro: str = ""):
     formulario = Form(
         Div(
             ui.campo("Nome completo", "nome", obrigatório=True),
-            ui.campo("E-mail", "email", "email", obrigatório=True),
+            ui.campo("E-mail corporativo", "email", "email", obrigatório=True,
+                     ajuda="Precisa ser igual ao e-mail do diretório corporativo."),
             cls="linha-form",
         ),
         Div(
             ui.campo("Papel", "papel", opcoes=[(k, v) for k, v in PAPEIS.items()],
                      obrigatório=True),
             ui.campo("Setor", "setor"),
-            ui.campo("Senha inicial", "senha", "password", obrigatório=True),
             cls="linha-form",
         ),
         Div(Button("Cadastrar usuário", cls="btn", type="submit"), cls="barra-acoes"),
@@ -77,7 +112,14 @@ def get(req, ok: str = "", erro: str = ""):
         "Usuários e papéis",
         ui.alerta(ok, "sucesso") if ok else None,
         ui.alerta(erro, "erro") if erro else None,
-        Div(Div(H2("Usuários cadastrados"), cls="card-titulo"), tabela, cls="card"),
+        ui.alerta(
+            "Todos entram com o usuário e a senha corporativos (LDAP); aqui não há "
+            "senha. Para tirar o acesso de alguém, use Desativar: trocar o papel "
+            "não remove os vínculos com as áreas de aprovação.",
+            "info",
+        ),
+        Div(Div(H2("Usuários cadastrados"), cls="card-titulo"),
+            Div(tabela, style="overflow-x:auto"), cls="card"),
         Div(Div(H2("Novo usuário"), cls="card-titulo"), formulario, cls="card"),
         usuario=usuario,
         ativo="/usuarios",
@@ -92,27 +134,70 @@ async def post(req):
     if barrado:
         return barrado
     form = await req.form()
-    nome = (form.get("nome") or "").strip()
-    email = (form.get("email") or "").strip().lower()
-    papel = form.get("papel") or "SOLICITANTE"
-    senha = form.get("senha") or ""
-    if not (nome and email and senha):
-        return RedirectResponse("/usuarios?erro=Preencha+todos+os+campos.", status_code=303)
     with db_session() as s:
-        if s.scalar(select(Usuario).where(Usuario.email == email)):
-            return RedirectResponse("/usuarios?erro=E-mail+ja+cadastrado.", status_code=303)
-        s.add(
-            Usuario(
-                nome=nome,
-                email=email,
-                senha_hash=gerar_hash(senha),
-                papel=papel,
-                setor=(form.get("setor") or "").strip() or None,
+        autor = s.get(Usuario, eu(req).id)
+        try:
+            servicos.criar_usuario(
+                s,
+                form.get("nome"),
+                form.get("email"),
+                form.get("papel") or "SOLICITANTE",
+                form.get("setor"),
+                autor,
             )
-        )
-        servicos.registrar_log(s, "USUARIO_CRIADO", f"{nome} <{email}> como {papel}", eu(req).id)
+        except ValueError as exc:
+            return RedirectResponse(_msg("/usuarios", "erro", str(exc)), status_code=303)
     return RedirectResponse(
-        _msg("/usuarios", "ok", "Usuário cadastrado."), status_code=303
+        _msg("/usuarios", "ok", "Usuário cadastrado. Ele entra com o usuário e a senha corporativos."),
+        status_code=303,
+    )
+
+
+@rt("/usuarios/{uid:int}/ativo")
+async def post(req, uid: int):
+    barrado = exigir_papel(req, "ADMIN")
+    if barrado:
+        return barrado
+    form = await req.form()
+    ativar = (form.get("ativo") or "") == "1"
+    with db_session() as s:
+        autor = s.get(Usuario, eu(req).id)
+        alvo = s.get(Usuario, uid)
+        if alvo is None:
+            return RedirectResponse(_msg("/usuarios", "erro", "Usuário não encontrado."),
+                                    status_code=303)
+        try:
+            servicos.definir_ativo(s, alvo, ativar, autor)
+        except ValueError as exc:
+            return RedirectResponse(_msg("/usuarios", "erro", str(exc)), status_code=303)
+        nome = alvo.nome
+    return RedirectResponse(
+        _msg("/usuarios", "ok", f"{nome} {'ativado' if ativar else 'desativado'}."),
+        status_code=303,
+    )
+
+
+@rt("/usuarios/{uid:int}/papel")
+async def post(req, uid: int):
+    barrado = exigir_papel(req, "ADMIN")
+    if barrado:
+        return barrado
+    form = await req.form()
+    papel = (form.get("papel") or "").strip()
+    with db_session() as s:
+        autor = s.get(Usuario, eu(req).id)
+        alvo = s.get(Usuario, uid)
+        if alvo is None:
+            return RedirectResponse(_msg("/usuarios", "erro", "Usuário não encontrado."),
+                                    status_code=303)
+        try:
+            servicos.definir_papel(s, alvo, papel, autor)
+        except ValueError as exc:
+            return RedirectResponse(_msg("/usuarios", "erro", str(exc)), status_code=303)
+        nome, rotulo = alvo.nome, PAPEIS.get(papel, papel)
+    return RedirectResponse(
+        _msg("/usuarios", "ok", f"Papel de {nome} alterado para {rotulo}."),
+        status_code=303,
     )
 
 

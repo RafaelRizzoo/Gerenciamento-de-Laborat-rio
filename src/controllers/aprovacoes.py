@@ -2,9 +2,11 @@
 
 from fasthtml.common import A, Button, Div, Form, H2, RedirectResponse, Span
 from sqlalchemy import desc, select
+from starlette.responses import JSONResponse
 
 from src import services as servicos
 from src.database import db_session
+from src.ldap_auth import LDAPAuthenticator
 from src.models import (
     FLUXO_APROVACAO,
     Produto,
@@ -18,6 +20,9 @@ from src.views import componentes as ui
 from src.views.aprovacoes import _gaveta_novo_aprovador, _tabela_solicitacoes
 from src.views.listagens import _tabela_produtos
 from src.web import eu, exigir_login, exigir_papel, pend, rt
+
+# Só para a busca de pessoas: o login usa a instância de controllers/auth.py.
+_diretorio = LDAPAuthenticator()
 
 
 @rt("/minhas")
@@ -184,6 +189,26 @@ def get(req, status: str = "", fabrica: str = "",
 
 def _erro_aprovadores(texto: str):
     return RedirectResponse(_msg("/aprovacoes", "erro", texto), status_code=303)
+
+
+@rt("/aprovadores/buscar")
+def get(req, q: str = ""):
+    """Busca pessoas no diretório corporativo (LDAP) para o cadastro de
+    aprovadores. Devolve JSON; só quem gerencia alguma área pode consultar."""
+    usuario = eu(req)
+    if usuario is None:
+        return JSONResponse({"erro": "Sua sessão expirou. Entre de novo."}, status_code=401)
+
+    with db_session() as s:
+        autor = s.get(Usuario, usuario.id)
+        if not servicos.areas_gerenciaveis(s, autor):
+            return JSONResponse(
+                {"erro": "Você não gerencia nenhuma área de aprovação."},
+                status_code=403,
+            )
+
+    resultados, aviso = _diretorio.search_people(q, limit=10)
+    return JSONResponse({"resultados": resultados, "aviso": aviso})
 
 
 @rt("/aprovadores/novo")

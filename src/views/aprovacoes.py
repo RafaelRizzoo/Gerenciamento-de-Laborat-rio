@@ -9,7 +9,9 @@ from fasthtml.common import (
     Form,
     H2,
     Input,
+    NotStr,
     P,
+    Script,
     Span,
     Table,
     Tbody,
@@ -21,6 +23,73 @@ from fasthtml.common import (
 
 from src.models import FLUXO_APROVACAO, UNIDADES
 from src.views import componentes as ui
+
+
+# Busca no diretório corporativo: preenche nome e e-mail do formulário. Os
+# textos vêm do servidor e entram na página só como texto (textContent).
+_JS_BUSCA_LDAP = """
+(function () {
+  var caixa = document.getElementById('busca-ldap');
+  var botao = document.getElementById('busca-ldap-btn');
+  var saida = document.getElementById('busca-ldap-res');
+  if (!caixa || !botao || !saida) return;
+  var form = caixa.closest('.gaveta-painel').querySelector('form');
+
+  function aviso(texto) {
+    var p = document.createElement('p');
+    p.className = 'pequeno texto-mudo';
+    p.textContent = texto;
+    saida.appendChild(p);
+  }
+
+  function escolher(pessoa) {
+    form.querySelector('[name=nome]').value = pessoa.nome;
+    form.querySelector('[name=email]').value = pessoa.email;
+    saida.textContent = '';
+    aviso('Dados de ' + pessoa.nome + ' preenchidos. Confira e clique em Salvar.');
+  }
+
+  function mostrar(dados) {
+    saida.textContent = '';
+    (dados.resultados || []).forEach(function (pessoa) {
+      var item = document.createElement('button');
+      item.type = 'button';
+      item.className = 'busca-ldap-item';
+      var nome = document.createElement('b');
+      nome.textContent = pessoa.nome;
+      var detalhe = document.createElement('span');
+      detalhe.textContent = [pessoa.email, pessoa.setor || pessoa.cargo]
+        .filter(Boolean).join(' · ');
+      item.appendChild(nome);
+      item.appendChild(detalhe);
+      item.addEventListener('click', function () { escolher(pessoa); });
+      saida.appendChild(item);
+    });
+    if (dados.aviso) aviso(dados.aviso);
+  }
+
+  function buscar() {
+    var termo = caixa.value.trim();
+    saida.textContent = '';
+    if (termo.length < 3) { aviso('Digite ao menos 3 letras para buscar.'); return; }
+    aviso('Buscando...');
+    fetch('/aprovadores/buscar?q=' + encodeURIComponent(termo), { credentials: 'same-origin' })
+      .then(function (resp) {
+        return resp.json().then(function (corpo) { return { ok: resp.ok, corpo: corpo }; });
+      })
+      .then(function (r) {
+        if (!r.ok) { saida.textContent = ''; aviso(r.corpo.erro || 'Não foi possível buscar.'); return; }
+        mostrar(r.corpo);
+      })
+      .catch(function () { saida.textContent = ''; aviso('Não foi possível buscar agora. Digite os dados manualmente.'); });
+  }
+
+  botao.addEventListener('click', buscar);
+  caixa.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); buscar(); }
+  });
+})();
+"""
 
 
 def _gaveta_novo_aprovador(areas_geridas: list):
@@ -44,6 +113,21 @@ def _gaveta_novo_aprovador(areas_geridas: list):
                 "o acesso. Ela entra com o usuário e a senha corporativos.",
                 cls="pequeno texto-mudo",
             ),
+            Div(
+                Span("Buscar no diretório corporativo", cls="rot"),
+                Div(
+                    Input(type="search", id="busca-ldap", autocomplete="off",
+                          placeholder="Nome, usuário ou e-mail (mín. 3 letras)"),
+                    Button("Buscar", type="button", id="busca-ldap-btn",
+                           cls="btn secundario"),
+                    cls="busca-ldap-linha",
+                ),
+                Div(id="busca-ldap-res", cls="busca-ldap-res", aria_live="polite"),
+                P("Escolha a pessoa para preencher nome e e-mail. Se a busca não "
+                  "encontrar, digite os dados abaixo.",
+                  cls="pequeno texto-mudo"),
+                cls="campo busca-ldap",
+            ),
             Form(
                 (Input(type="hidden", name="area", value=unica[0]) if unica
                  else ui.campo("Área de aprovação", "area", opcoes=opcoes,
@@ -52,7 +136,7 @@ def _gaveta_novo_aprovador(areas_geridas: list):
                          placeholder="Ex.: Luciana Oliveira"),
                 ui.campo("E-mail corporativo", "email", tipo="email", obrigatório=True,
                          placeholder="nome.sobrenome@tenaris.com",
-                         ajuda="É por ele que a pessoa entra no sistema."),
+                         ajuda="É por ele que a pessoa entra no sistema: precisa ser igual ao e-mail do diretório."),
                 ui.campo("Unidade", "setor", opcoes=UNIDADES,
                          ajuda="Opcional - só para saber de qual planta ela é."),
                 Div(
@@ -63,6 +147,7 @@ def _gaveta_novo_aprovador(areas_geridas: list):
                 method="post",
                 action="/aprovadores/novo",
             ),
+            Script(NotStr(_JS_BUSCA_LDAP)),
             cls="gaveta-painel",
         ),
         id="novo-aprovador",

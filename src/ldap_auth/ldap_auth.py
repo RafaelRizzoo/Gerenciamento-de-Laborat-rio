@@ -807,6 +807,162 @@ class LDAPAuthenticator:
             password,
         )
 
+    def search_people(
+        self,
+        term: str,
+        limit: int = 10,
+        connection_factory=None,
+    ) -> tuple[list[dict], str | None]:
+        """Procura pessoas ativas no diretório, para o cadastro de aprovadores.
+
+        Devolve (resultados, aviso). Usa as contas técnicas (somente leitura)
+        da Tenaris e da Confab; o diretório sem conta configurada é ignorado.
+        Nenhuma senha de usuário passa por aqui.
+
+        `connection_factory(config)` existe para os testes (ldap3 tem um
+        servidor falso, MOCK_SYNC); em produção abre a conexão normal.
+        """
+
+        term = (term or "").strip()
+
+        if len(term) < 3:
+            return [], "Digite ao menos 3 letras para buscar."
+
+        def default_factory(config: dict):
+            return Connection(
+                config["server"],
+                user=config["bind_dn"],
+                password=config["bind_password"],
+                auto_bind=True,
+            )
+
+        factory = connection_factory or default_factory
+        safe_term = escape_filter_chars(term)
+        search_filter = (
+            "(&(objectCategory=Person)(objectClass=user)(|"
+            f"(sAMAccountName={safe_term}*)"
+            f"(displayName=*{safe_term}*)"
+            f"(cn=*{safe_term}*)"
+            f"(mail={safe_term}*)"
+            "))"
+        )
+        attributes = [
+            "sAMAccountName",
+            "displayName",
+            "cn",
+            "mail",
+            "userPrincipalName",
+            "department",
+            "title",
+            "userAccountControl",
+        ]
+
+        configured = 0
+        failed = 0
+        found_by_email: dict[str, dict] = {}
+
+        for ldap_type in ("tenaris", "confab"):
+            config = self._get_ldap_config(ldap_type)
+
+            if (
+                not config
+                or not config.get("bind_dn")
+                or not config.get("bind_password")
+            ):
+                continue
+
+            configured += 1
+            connection = None
+
+            try:
+                connection = factory(config)
+
+                connection.search(
+                    search_base=config["search_base"],
+                    search_filter=search_filter,
+                    search_scope=SUBTREE,
+                    attributes=attributes,
+                    size_limit=limit * 3,
+                )
+
+                for entry in connection.entries:
+                    # Conta desabilitada não deve virar aprovadora.
+                    if self._account_is_disabled(entry):
+                        continue
+
+                    email = str(
+                        self._get_attr_value(entry, "mail")
+                        or self._get_attr_value(entry, "userPrincipalName")
+                        or ""
+                    ).strip().lower()
+
+                    # Sem e-mail não há como relacionar com o cadastro.
+                    if "@" not in email:
+                        continue
+
+                    account = self._get_attr_value(entry, "sAMAccountName")
+                    name = (
+                        self._get_attr_value(entry, "displayName")
+                        or self._get_attr_value(entry, "cn")
+                        or account
+                        or email
+                    )
+
+                    found_by_email.setdefault(
+                        email,
+                        {
+                            "nome": str(name),
+                            "email": email,
+                            "usuario": str(account or ""),
+                            "setor": str(
+                                self._get_attr_value(entry, "department") or ""
+                            ),
+                            "cargo": str(
+                                self._get_attr_value(entry, "title") or ""
+                            ),
+                            "diretorio": ldap_type,
+                        },
+                    )
+
+            except LDAPException as error:
+                failed += 1
+                self.logger.warning(
+                    "Busca LDAP falhou em %s: %s", ldap_type, error
+                )
+
+            except Exception:
+                failed += 1
+                self.logger.exception("Erro inesperado na busca LDAP.")
+
+            finally:
+                if connection is not None and connection.bound:
+                    connection.unbind()
+
+        if configured == 0:
+            return [], (
+                "A busca no diretório ainda não está configurada (faltam as "
+                "contas técnicas da TI no .env). Digite os dados manualmente."
+            )
+
+        results = sorted(
+            found_by_email.values(),
+            key=lambda person: person["nome"].casefold(),
+        )[:limit]
+
+        warning = None
+
+        if failed and not results:
+            warning = (
+                "Não foi possível consultar o diretório corporativo agora. "
+                "Digite os dados manualmente."
+            )
+        elif failed:
+            warning = "Um dos diretórios não respondeu: a lista pode estar incompleta."
+        elif not results:
+            warning = "Nenhuma pessoa ativa encontrada com esse nome."
+
+        return results, warning
+
     def authenticate_legacy(
         self,
         username: str,

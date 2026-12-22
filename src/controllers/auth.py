@@ -155,6 +155,17 @@ async def post(req, sess):
             else "Não foi possível realizar a autenticação corporativa."
         )
 
+        # Tentativa recusada pelo diretório: fica no histórico para auditoria.
+        # Só o nome de usuário informado e o motivo; nunca a senha.
+        with db_session() as sessao_log:
+            servicos.registrar_log(
+                sessao_log,
+                "LOGIN_FALHOU",
+                f"Usuário informado: {login_corporativo[:80]} | motivo: "
+                f"{erro.result.value if erro else 'desconhecido'}",
+                None,
+            )
+
         return _tela_login(
             mensagem,
             login_corporativo,
@@ -202,6 +213,13 @@ async def post(req, sess):
         # A pessoa pode existir no LDAP e ainda assim não estar
         # cadastrada como aprovadora neste sistema.
         if usuario is None:
+            servicos.registrar_log(
+                sessao,
+                "LOGIN_NEGADO",
+                f"{email_ldap}: autenticado no diretório, mas não cadastrado "
+                "como aprovador.",
+                None,
+            )
             return _tela_login(
                 "Seu usuário corporativo foi autenticado, mas não está "
                 "cadastrado como aprovador neste sistema.",
@@ -215,6 +233,13 @@ async def post(req, sess):
             sessao,
             usuario,
         ):
+            servicos.registrar_log(
+                sessao,
+                "LOGIN_NEGADO",
+                f"{email_ldap}: autenticado, mas sem permissão na Área de "
+                "Aprovação (desativado ou sem área).",
+                usuario.id,
+            )
             return _tela_login(
                 "Seu usuário corporativo foi autenticado, mas não possui "
                 "permissão para acessar a Área de Aprovação.",

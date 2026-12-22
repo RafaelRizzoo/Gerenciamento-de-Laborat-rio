@@ -2,9 +2,9 @@
 
 import secrets
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
-from src.models import AreaAprovador, FLUXO_APROVACAO, Usuario
+from src.models import AreaAprovador, FLUXO_APROVACAO, PAPEIS, Usuario
 from src.security import gerar_hash
 from src.services import notificacoes
 from src.services.auditoria import registrar_log
@@ -104,6 +104,99 @@ def criar_aprovador(sessao, area: str, nome: str, email: str,
     adicionar_aprovador(sessao, area, usuario, autor=autor)
     notificacoes.notificar_novo_aprovador(sessao, usuario, area)
     return usuario, None
+
+
+def _admins_ativos(sessao) -> int:
+    return sessao.scalar(
+        select(func.count(Usuario.id)).where(
+            Usuario.papel == "ADMIN", Usuario.ativo.is_(True)
+        )
+    ) or 0
+
+
+def definir_ativo(sessao, usuario: Usuario, ativo: bool, autor=None) -> Usuario:
+    """Ativa ou desativa o acesso. Desativado, a pessoa perde a sessão na
+    próxima página e não consegue entrar de novo, mesmo com o LDAP valendo."""
+    if not ativo and autor is not None and usuario.id == autor.id:
+        raise ValueError("Você não pode desativar o seu próprio acesso.")
+    if (
+        not ativo
+        and usuario.ativo
+        and usuario.papel == "ADMIN"
+        and _admins_ativos(sessao) <= 1
+    ):
+        raise ValueError(
+            "Este é o último administrador ativo. Cadastre outro antes de desativá-lo."
+        )
+    if bool(usuario.ativo) == ativo:
+        return usuario
+    usuario.ativo = ativo
+    sessao.flush()
+    registrar_log(
+        sessao,
+        "USUARIO_ATIVADO" if ativo else "USUARIO_DESATIVADO",
+        f"{usuario.nome} <{usuario.email}> {'ativado' if ativo else 'desativado'}.",
+        autor.id if autor else None,
+    )
+    return usuario
+
+
+def definir_papel(sessao, usuario: Usuario, papel: str, autor=None) -> Usuario:
+    """Troca o papel. Os vínculos com as áreas de aprovação não mudam: para
+    tirar o acesso de alguém, o caminho é desativar."""
+    if papel not in PAPEIS:
+        raise ValueError("Papel inválido.")
+    if papel == usuario.papel:
+        return usuario
+    if usuario.papel == "ADMIN" and papel != "ADMIN":
+        if autor is not None and usuario.id == autor.id:
+            raise ValueError("Você não pode retirar o seu próprio perfil de administrador.")
+        if usuario.ativo and _admins_ativos(sessao) <= 1:
+            raise ValueError(
+                "Este é o último administrador ativo. Cadastre outro antes de trocar o papel."
+            )
+    anterior = usuario.papel
+    usuario.papel = papel
+    sessao.flush()
+    registrar_log(
+        sessao,
+        "PAPEL_ALTERADO",
+        f"{usuario.nome} <{usuario.email}>: {PAPEIS.get(anterior, anterior)} "
+        f"-> {PAPEIS.get(papel, papel)}.",
+        autor.id if autor else None,
+    )
+    return usuario
+
+
+def criar_usuario(sessao, nome: str, email: str, papel: str,
+                  setor: str | None = None, autor=None) -> Usuario:
+    """Cadastra uma conta local sem senha utilizável: o acesso é pelo LDAP."""
+    nome = (nome or "").strip()
+    email = (email or "").strip().lower()
+    if not nome or "@" not in email:
+        raise ValueError("Informe o nome completo e um e-mail válido.")
+    if papel not in PAPEIS:
+        raise ValueError("Papel inválido.")
+    if sessao.scalar(select(Usuario).where(Usuario.email == email)):
+        raise ValueError("Já existe um usuário com esse e-mail.")
+    usuario = Usuario(
+        nome=nome,
+        email=email,
+        senha_hash=gerar_hash(secrets.token_urlsafe(32)),
+        papel=papel,
+        setor=(setor or "").strip() or None,
+        ativo=True,
+        precisa_trocar_senha=False,
+    )
+    sessao.add(usuario)
+    sessao.flush()
+    registrar_log(
+        sessao,
+        "USUARIO_CRIADO",
+        f"{usuario.nome} <{usuario.email}> cadastrado como {PAPEIS.get(papel, papel)}.",
+        autor.id if autor else None,
+    )
+    return usuario
 
 
 def adicionar_aprovador(sessao, area: str, usuario: Usuario, autor=None) -> AreaAprovador:
