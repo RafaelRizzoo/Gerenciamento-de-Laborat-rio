@@ -30,16 +30,23 @@ from src.database import criar_tabelas, db_session
 def _avisos_de_vencimento(s, simular: bool) -> int:
     """Produtos a 6 meses (ou menos) de vencer: avisa o responsável uma vez."""
     a_vencer = servicos.produtos_a_vencer(s)
-    if not a_vencer:
-        print("Nenhum produto a vencer sem aviso. Nada a avisar.")
+    fdsr_vencer = servicos.fdsr_a_vencer(s)
+    if not a_vencer and not fdsr_vencer:
+        print("Nenhum produto ou FDSR a vencer sem aviso. Nada a avisar.")
         return 0
-    print(f"{len(a_vencer)} produto(s) a 6 meses ou menos do vencimento:")
+    if a_vencer:
+        print(f"{len(a_vencer)} produto(s) a 6 meses ou menos do vencimento:")
     for produto in a_vencer:
         print(f"  {produto.codigo_interno} - {produto.nome_comercial} "
               f"(vence em {produto.fds_vencimento.strftime('%d/%m/%Y')})")
+    if fdsr_vencer:
+        print(f"{len(fdsr_vencer)} FDSR a 6 meses ou menos do vencimento:")
+    for f in fdsr_vencer:
+        print(f"  {f.nome_residuo} ({f.unidade}) "
+              f"(vence em {f.vencimento.strftime('%d/%m/%Y')})")
     if simular:
         return 0
-    return servicos.enviar_avisos_vencimento(s)
+    return servicos.enviar_avisos_vencimento(s) + servicos.enviar_avisos_vencimento_fdsr(s)
 
 
 def executar(simular: bool = False) -> int:

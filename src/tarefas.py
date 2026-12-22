@@ -22,6 +22,7 @@ def _rotina_lembretes():
                 with db_session() as s:
                     enviados = servicos.enviar_lembretes(s, config.LEMBRETE_DIAS)
                     avisados = servicos.enviar_avisos_vencimento(s)
+                    avisados += servicos.enviar_avisos_vencimento_fdsr(s)
                 if enviados:
                     print(f"[lembretes] {enviados} solicitação(ões) cobrada(s).")
                 if avisados:

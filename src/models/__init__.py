@@ -78,6 +78,7 @@ from src.models.recurso import (  # noqa: F401
     Recurso,
     RecursoArquivo,
 )
+from src.models.fdsr import Fdsr  # noqa: F401
 from src.models.kit import (  # noqa: F401
     ItemKit,
     KitAmbiental,

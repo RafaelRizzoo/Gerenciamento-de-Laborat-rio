@@ -82,6 +82,14 @@ from src.services.validade import (  # noqa: F401
     produtos_a_vencer,
     renovar_aprovacao,
 )
+from src.services.fdsr import (  # noqa: F401
+    enviar_avisos_vencimento_fdsr,
+    enviar_fdsr,
+    fdsr_a_vencer,
+    listar_fdsr,
+    pode_enviar_fdsr,
+    remover_fdsr,
+)
 from src.services.kits import (  # noqa: F401
     adicionar_item,
     adicionar_ponto,

@@ -1,64 +1,182 @@
 """Consulta de FDS, FDSR e download de documentos."""
 
-from fasthtml.common import A, B, Button, Div, Form, H2, P, Response, Span
+from urllib.parse import quote
 
-from src import services as servicos
+from fasthtml.common import (
+    A,
+    B,
+    Button,
+    Div,
+    Form,
+    H2,
+    P,
+    RedirectResponse,
+    Response,
+    Span,
+)
+
+from src import config, services as servicos
 from src.database import db_session
-from src.models import Documento, STATUS_ABERTOS, UNIDADES
+from src.models import Documento, Fdsr, STATUS_ABERTOS, UNIDADES, Usuario
+from src.utilitarios import _msg
 from src.views import componentes as ui
 from src.views.fds import _cartao_fds, _filtros_fds
-from src.web import eu, rt
+from src.views.fdsr import _caixa_envio_fdsr, _lista_fdsr
+from src.web import eu, exigir_login, rt
+
+
+FDSR_POR_PAGINA = 10
 
 
 @rt("/fdsr")
-def get(req, fabrica: str = ""):
-    """FDSR: filtro de unidade e a descrição da norma, só para consulta."""
+def get(req, fabrica: str = "", pagina: int = 1, ok: str = "", erro: str = ""):
+    """FDSR: filtro de unidade, descrição da norma e as fichas enviadas.
+    A consulta é aberta; o envio é só dos aprovadores."""
     usuario = eu(req)
     if fabrica not in UNIDADES:
         fabrica = ""
 
-    filtro = Form(
-        Div(
-            ui.campo("Unidade", "fabrica", valor=fabrica, opcoes=UNIDADES),
+    with db_session() as s:
+        registros = servicos.listar_fdsr(s, fabrica)
+        pode_enviar = servicos.pode_enviar_fdsr(
+            s, s.get(Usuario, usuario.id) if usuario else None
+        )
+        total = len(registros)
+        paginas = max(1, -(-total // FDSR_POR_PAGINA))
+        pagina = min(max(1, pagina), paginas)
+        inicio = (pagina - 1) * FDSR_POR_PAGINA
+        visiveis = registros[inicio:inicio + FDSR_POR_PAGINA]
+
+        filtro = Form(
             Div(
-                Button("Filtrar", cls="btn", type="submit"),
-                A("Limpar", href="/fdsr", cls="btn secundario"),
-                cls="acao",
+                ui.campo("Unidade", "fabrica", valor=fabrica, opcoes=UNIDADES),
+                Div(
+                    Button("Filtrar", cls="btn", type="submit"),
+                    A("Limpar", href="/fdsr", cls="btn secundario"),
+                    cls="acao",
+                ),
+                cls="filtros",
             ),
-            cls="filtros",
-        ),
-        method="get",
-        action="/fdsr",
-    )
+            method="get",
+            action="/fdsr",
+        )
+
+        corpo = [
+            ui.alerta(ok, "sucesso") if ok else None,
+            ui.alerta(erro, "erro") if erro else None,
+            Div(filtro, cls="card"),
+            Div(
+                Div(
+                    H2("Descrição da norma"),
+                    Span(f"Unidade: {fabrica}", cls="direita") if fabrica else None,
+                    cls="card-titulo",
+                ),
+                P(
+                    "A FDSR é um documento que apresenta informações sobre os riscos "
+                    "dos resíduos químicos, orientando sobre seu manuseio, "
+                    "armazenamento, transporte, medidas de segurança e procedimentos "
+                    "de emergência, visando à proteção da saúde humana e do meio "
+                    "ambiente."
+                ),
+                P(B("Referência normativa: "), "ABNT NBR 16725:2023."),
+                P(
+                    B("Trecho de referência da norma: "),
+                    "A FDSR deve apresentar informações sobre os perigos dos resíduos "
+                    "químicos e recomendações de segurança relacionadas ao transporte, "
+                    "manuseio, armazenamento e procedimentos de emergência.",
+                ),
+                cls="card",
+            ),
+            _caixa_envio_fdsr(fabrica) if pode_enviar else None,
+            _lista_fdsr(visiveis, total, pode_enviar, fabrica, {}),
+            ui.paginacao(pagina, total, FDSR_POR_PAGINA, "/fdsr",
+                         {"fabrica": fabrica}, setas_curtas=True),
+        ]
 
     return ui.pagina(
         "FDSR",
-        Div(filtro, cls="card"),
-        Div(
-            Div(
-                H2("Descrição da norma"),
-                Span(f"Unidade: {fabrica}", cls="direita") if fabrica else None,
-                cls="card-titulo",
-            ),
-            P(
-                "A FDSR é um documento que apresenta informações sobre os riscos "
-                "dos resíduos químicos, orientando sobre seu manuseio, "
-                "armazenamento, transporte, medidas de segurança e procedimentos "
-                "de emergência, visando à proteção da saúde humana e do meio "
-                "ambiente."
-            ),
-            P(B("Referência normativa: "), "ABNT NBR 16725:2023."),
-            P(
-                B("Trecho de referência da norma: "),
-                "A FDSR deve apresentar informações sobre os perigos dos resíduos "
-                "químicos e recomendações de segurança relacionadas ao transporte, "
-                "manuseio, armazenamento e procedimentos de emergência.",
-            ),
-            cls="card",
-        ),
+        *corpo,
         usuario=usuario,
         subtitulo="Ficha com Dados de Segurança de Resíduos Químicos",
     )
+
+
+def _volta_fdsr(tipo: str, texto: str, unidade: str = ""):
+    destino = "/fdsr" + (f"?fabrica={quote(unidade)}" if unidade else "")
+    return RedirectResponse(_msg(destino, tipo, texto), status_code=303)
+
+
+@rt("/fdsr/enviar")
+async def post(req):
+    """Recebe o PDF da FDSR. Só aprovadores."""
+    barrado = exigir_login(req)
+    if barrado:
+        return barrado
+    usuario = eu(req)
+    form = await req.form()
+    unidade = (form.get("unidade") or "").strip()
+    enviado = form.get("arquivo")
+
+    with db_session() as s:
+        autor = s.get(Usuario, usuario.id)
+        if not servicos.pode_enviar_fdsr(s, autor):
+            return _volta_fdsr("erro", "Só aprovadores podem enviar FDSR.")
+        if enviado is None or not getattr(enviado, "filename", ""):
+            return _volta_fdsr("erro", "Selecione o arquivo da FDSR.", unidade)
+        conteudo = await enviado.read()
+        if len(conteudo) > config.MAX_UPLOAD_BYTES:
+            return _volta_fdsr(
+                "erro", f"O arquivo excede o limite de {config.MAX_UPLOAD_MB} MB.", unidade
+            )
+        try:
+            fdsr = servicos.enviar_fdsr(
+                s,
+                form.get("nome_residuo"),
+                unidade,
+                {"nome": enviado.filename, "content_type": "application/pdf",
+                 "conteudo": conteudo},
+                autor,
+            )
+        except ValueError as exc:
+            return _volta_fdsr("erro", str(exc), unidade)
+        nome, un = fdsr.nome_residuo, fdsr.unidade
+    return _volta_fdsr("ok", f"FDSR de \"{nome}\" enviada para {un}.", un)
+
+
+@rt("/fdsr/{fid:int}/arquivo")
+def get(fid: int):
+    """Abre o PDF da FDSR (consulta aberta, como as FDS aprovadas)."""
+    with db_session() as s:
+        fdsr = s.get(Fdsr, fid)
+        if fdsr is None or not fdsr.ativo:
+            return Response("FDSR não encontrada.", status_code=404)
+        conteudo, nome = fdsr.conteudo, fdsr.nome_arquivo
+    nome_seguro = nome.replace('"', "").replace("\r", "").replace("\n", "")
+    return Response(
+        conteudo,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f"inline; filename*=UTF-8''{quote(nome_seguro)}"
+        },
+    )
+
+
+@rt("/fdsr/{fid:int}/remover")
+async def post(req, fid: int):
+    barrado = exigir_login(req)
+    if barrado:
+        return barrado
+    usuario = eu(req)
+    with db_session() as s:
+        autor = s.get(Usuario, usuario.id)
+        if not servicos.pode_enviar_fdsr(s, autor):
+            return _volta_fdsr("erro", "Só aprovadores podem remover uma FDSR.")
+        fdsr = s.get(Fdsr, fid)
+        if fdsr is None or not fdsr.ativo:
+            return _volta_fdsr("erro", "FDSR não encontrada.")
+        un, nome = fdsr.unidade, fdsr.nome_residuo
+        servicos.remover_fdsr(s, fdsr, autor)
+    return _volta_fdsr("ok", f"FDSR de \"{nome}\" removida da lista.", un)
 
 
 FDS_POR_PAGINA = 10

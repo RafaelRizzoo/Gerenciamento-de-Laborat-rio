@@ -15,6 +15,7 @@ from src.models import (
     AREAS_APROVACAO,
     FLUXO_APROVACAO,
     AreaAprovador,
+    Fdsr,
     Notificacao,
     Produto,
     Usuario,
@@ -302,6 +303,39 @@ def notificar_renovacao(sessao, produto: Produto, autor: Usuario):
         f"-- {config.APP_EMPRESA} | {config.APP_NOME}"
     )
     notificar(sessao, produto.solicitante.email, assunto, corpo, produto.id)
+
+
+def notificar_vencimento_fdsr(sessao, fdsr: Fdsr):
+    """Aviso de que a FDSR está a 6 meses (ou menos) de vencer. Vai para quem
+    a enviou e explica como renovar: enviar o PDF atualizado."""
+    dias = fdsr.dias_restantes
+    vencida = dias < 0
+    if vencida:
+        situacao = f"venceu em {_data_br(fdsr.vencimento)} (há {abs(dias)} dia(s))"
+    else:
+        situacao = f"vence em {_data_br(fdsr.vencimento)} (faltam {dias} dia(s))"
+
+    assunto = (
+        f"[Produtos Químicos] FDSR {'vencida' if vencida else 'perto de vencer'}"
+        f" - {fdsr.nome_residuo}"
+    )
+    corpo = (
+        f"Olá {fdsr.enviado_por.nome},\n\n"
+        f"A FDSR abaixo {situacao}. A validade é de {FDS_VALIDADE_ANOS} anos, "
+        f"contados do envio no sistema.\n\n"
+        f"Resíduo:  {fdsr.nome_residuo}\n"
+        f"Unidade:  {fdsr.unidade}\n"
+        f"Enviada em: {_data_br(fdsr.enviado_em.date())}\n"
+        f"Vencimento: {_data_br(fdsr.vencimento)}\n\n"
+        f"O QUE FAZER:\n"
+        f"  1. Abra a página FDSR: /fdsr?fabrica={fdsr.unidade}\n"
+        f"  2. Na caixa \"Enviar FDSR\", informe o mesmo nome de resíduo e a "
+        f"mesma unidade e anexe o PDF atualizado.\n"
+        f"  3. A nova versão substitui a antiga, e a validade de "
+        f"{FDS_VALIDADE_ANOS} anos passa a contar desse novo envio.\n\n"
+        f"-- {config.APP_EMPRESA} | {config.APP_NOME}"
+    )
+    notificar(sessao, fdsr.enviado_por.email, assunto, corpo)
 
 
 def notificar_novo_aprovador(sessao, usuario: Usuario, area: str):
