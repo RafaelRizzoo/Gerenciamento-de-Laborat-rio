@@ -3,6 +3,7 @@
 Uso:  python -m scripts.seed
 """
 
+import secrets
 from datetime import date, datetime, timedelta
 
 from sqlalchemy import select
@@ -29,7 +30,9 @@ from src.models import (
 )
 from src.security import gerar_hash
 
-SENHA_PADRAO = "tenaris123"
+# O acesso é pelo LDAP: a senha local dos usuários de exemplo é aleatória e
+# desconhecida, nunca uma senha padrão.
+SENHA_PADRAO = secrets.token_urlsafe(24)
 
 # (nome, e-mail, papel, setor, senha)
 USUARIOS = [
@@ -39,7 +42,7 @@ USUARIOS = [
     ("Fábio Nunes", "fabio.nunes@tenaris.com", "SEGURANCA", "Segurança do Trabalho", SENHA_PADRAO),
     ("Diego Ramos", "diego.ramos@tenaris.com", "QUIMICO_RESPONSAVEL", "Laboratório", SENHA_PADRAO),
     ("Eduardo Lima", "eduardo.lima@tenaris.com", "APROVADOR_FINAL", "Operações", SENHA_PADRAO),
-    ("Julia Silva", "jusilva@tenaris.com", "ADMIN", "TI / Laboratório", "123456"),
+    ("Julia Silva", "jusilva@tenaris.com", "ADMIN", "TI / Laboratório", SENHA_PADRAO),
 ]
 
 PRODUTOS = [

@@ -1,5 +1,6 @@
 """Técnico de Segurança responsável por cada área e áreas em que cada usuário pode decidir."""
 
+import secrets
 from sqlalchemy import select
 
 from src.models import (
@@ -19,7 +20,10 @@ from src.services import notificacoes
 from src.services.auditoria import registrar_log
 
 
-SENHA_PADRAO_TECNICO = "123456"
+# O acesso é pelo LDAP: a conta local nunca é usada para entrar. Por isso ela
+# recebe uma senha aleatória que ninguém conhece, e não uma senha padrão.
+def _senha_aleatoria() -> str:
+    return secrets.token_urlsafe(24)
 
 
 # ------------------------------------------- Técnico de Segurança da área
@@ -76,16 +80,16 @@ def garantir_tecnicos_seguranca(sessao) -> int:
             if usuario is not None and usuario.email == email_provisorio_tecnico(nome):
                 usuario.email = email
                 if usuario.precisa_trocar_senha:
-                    usuario.senha_hash = gerar_hash(SENHA_PADRAO_TECNICO)
+                    usuario.senha_hash = gerar_hash(_senha_aleatoria())
         if usuario is None:
             usuario = Usuario(
                 nome=nome,
                 email=email,
-                senha_hash=gerar_hash(SENHA_PADRAO_TECNICO),
+                senha_hash=gerar_hash(_senha_aleatoria()),
                 papel="SEGURANCA",
                 setor="Segurança do Trabalho",
                 ativo=True,
-                precisa_trocar_senha=True,
+                precisa_trocar_senha=False,
             )
             sessao.add(usuario)
             sessao.flush()

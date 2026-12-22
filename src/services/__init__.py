@@ -14,7 +14,6 @@ from src.services.tecnicos import (  # noqa: F401
     pode_decidir,
     reavaliar_tecnico,
     resolver_tecnico,
-    SENHA_PADRAO_TECNICO,
     tecnico_por_nome,
     trocar_tecnico_seguranca,
     visivel_na_fila,
