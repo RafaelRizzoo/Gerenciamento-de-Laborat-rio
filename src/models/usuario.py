@@ -24,6 +24,13 @@ class Usuario(Base):
         Boolean, nullable=True, default=False
     )
     criado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+    # Identificador da pessoa no diretório corporativo (UPN). Guardado no
+    # primeiro login e usado para reconhecê-la se o e-mail mudar.
+    login_rede: Mapped[str | None] = mapped_column(Unicode(180), nullable=True)
+    # Quando a pessoa se cadastrou sozinha e quando o administrador a classificou.
+    autocadastro_em: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    classificado_em: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    ultimo_login_em: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     @property
     def papel_label(self) -> str:

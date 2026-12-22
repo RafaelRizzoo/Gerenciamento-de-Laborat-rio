@@ -9,6 +9,7 @@ from fasthtml.common import (
     H2,
     Input,
     Option,
+    P,
     RedirectResponse,
     Select,
     Span,
@@ -38,6 +39,71 @@ def get(req, ok: str = "", erro: str = ""):
     usuario = eu(req)
     with db_session() as s:
         usuarios = list(s.scalars(select(Usuario).order_by(Usuario.nome)))
+        aguardando = servicos.aguardando_classificacao(s)
+
+    papeis_liberacao = [(k, v) for k, v in PAPEIS.items() if k != "SOLICITANTE"]
+
+    def fila_acoes(u):
+        return Div(
+            Form(
+                Select(
+                    *[Option(rotulo, value=chave) for chave, rotulo in papeis_liberacao],
+                    name="papel",
+                    aria_label=f"Papel de {u.nome}",
+                ),
+                Button("Liberar", cls="btn pequeno verde", type="submit"),
+                method="post",
+                action=f"/usuarios/{u.id}/liberar",
+                cls="acao-linha",
+            ),
+            Form(
+                Button("Dispensar", cls="btn pequeno vermelho", type="submit"),
+                method="post",
+                action=f"/usuarios/{u.id}/dispensar",
+                cls="acao-linha",
+            ),
+            cls="acoes-usuario",
+        )
+
+    cartao_fila = (
+        Div(
+            Div(
+                H2("Aguardando classificação"),
+                Span(f"{len(aguardando)} pessoa(s)", cls="direita"),
+                cls="card-titulo",
+            ),
+            P(
+                "Estas pessoas entraram pela primeira vez com o usuário corporativo "
+                "e ainda não têm acesso à Área de Aprovação. Escolha a área de "
+                "aprovação (ou administrador) para liberar, ou dispense.",
+                cls="pequeno texto-mudo",
+            ),
+            Div(
+                Table(
+                    Thead(Tr(Th("Nome"), Th("E-mail"), Th("Setor no diretório"),
+                             Th("Primeiro acesso"), Th("Ações"))),
+                    Tbody(
+                        *[
+                            Tr(
+                                Td(B(u.nome)),
+                                Td(u.email, cls="pequeno"),
+                                Td(u.setor or "-"),
+                                Td(u.autocadastro_em.strftime("%d/%m/%Y %H:%M"),
+                                   cls="nowrap"),
+                                Td(fila_acoes(u)),
+                            )
+                            for u in aguardando
+                        ]
+                    ),
+                    cls="dados",
+                ),
+                style="overflow-x:auto",
+            ),
+            cls="card",
+        )
+        if aguardando
+        else None
+    )
 
     def acoes(u):
         if u.id == usuario.id:
@@ -114,10 +180,12 @@ def get(req, ok: str = "", erro: str = ""):
         ui.alerta(erro, "erro") if erro else None,
         ui.alerta(
             "Todos entram com o usuário e a senha corporativos (LDAP); aqui não há "
-            "senha. Para tirar o acesso de alguém, use Desativar: trocar o papel "
+            "senha. Quem entra pela primeira vez cai em \"Aguardando classificação\". "
+            "Para tirar o acesso de alguém, use Desativar: trocar o papel "
             "não remove os vínculos com as áreas de aprovação.",
             "info",
         ),
+        cartao_fila,
         Div(Div(H2("Usuários cadastrados"), cls="card-titulo"),
             Div(tabela, style="overflow-x:auto"), cls="card"),
         Div(Div(H2("Novo usuário"), cls="card-titulo"), formulario, cls="card"),
@@ -198,6 +266,53 @@ async def post(req, uid: int):
     return RedirectResponse(
         _msg("/usuarios", "ok", f"Papel de {nome} alterado para {rotulo}."),
         status_code=303,
+    )
+
+
+@rt("/usuarios/{uid:int}/liberar")
+async def post(req, uid: int):
+    """Classifica quem entrou pela primeira vez: aprovador de uma área ou admin."""
+    barrado = exigir_papel(req, "ADMIN")
+    if barrado:
+        return barrado
+    form = await req.form()
+    papel = (form.get("papel") or "").strip()
+    with db_session() as s:
+        autor = s.get(Usuario, eu(req).id)
+        alvo = s.get(Usuario, uid)
+        if alvo is None:
+            return RedirectResponse(_msg("/usuarios", "erro", "Usuário não encontrado."),
+                                    status_code=303)
+        try:
+            servicos.liberar_acesso(s, alvo, papel, autor)
+        except ValueError as exc:
+            return RedirectResponse(_msg("/usuarios", "erro", str(exc)), status_code=303)
+        nome, rotulo = alvo.nome, PAPEIS.get(papel, papel)
+    return RedirectResponse(
+        _msg("/usuarios", "ok", f"{nome} liberado como {rotulo}. Já pode entrar."),
+        status_code=303,
+    )
+
+
+@rt("/usuarios/{uid:int}/dispensar")
+async def post(req, uid: int):
+    """Recusa o acesso de quem se cadastrou sozinho."""
+    barrado = exigir_papel(req, "ADMIN")
+    if barrado:
+        return barrado
+    with db_session() as s:
+        autor = s.get(Usuario, eu(req).id)
+        alvo = s.get(Usuario, uid)
+        if alvo is None:
+            return RedirectResponse(_msg("/usuarios", "erro", "Usuário não encontrado."),
+                                    status_code=303)
+        try:
+            servicos.dispensar_acesso(s, alvo, autor)
+        except ValueError as exc:
+            return RedirectResponse(_msg("/usuarios", "erro", str(exc)), status_code=303)
+        nome = alvo.nome
+    return RedirectResponse(
+        _msg("/usuarios", "ok", f"Acesso de {nome} dispensado."), status_code=303
     )
 
 

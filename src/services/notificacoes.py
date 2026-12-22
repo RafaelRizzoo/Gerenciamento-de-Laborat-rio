@@ -338,6 +338,27 @@ def notificar_vencimento_fdsr(sessao, fdsr: Fdsr):
     notificar(sessao, fdsr.enviado_por.email, assunto, corpo)
 
 
+def notificar_novo_acesso(sessao, usuario: Usuario):
+    """Avisa os administradores de que alguém entrou pela primeira vez e
+    aguarda classificação."""
+    administradores = sessao.query(Usuario).filter(
+        Usuario.papel == "ADMIN", Usuario.ativo.is_(True)
+    ).all()
+    assunto = f"[Produtos Químicos] Novo acesso aguardando liberação - {usuario.nome}"
+    for admin in administradores:
+        corpo = (
+            f"Olá {admin.nome},\n\n"
+            f"{usuario.nome} <{usuario.email}> entrou no sistema pela primeira "
+            f"vez com o usuário corporativo e aguarda a sua classificação.\n\n"
+            f"Setor no diretório: {usuario.setor or 'não informado'}\n\n"
+            f"Enquanto você não liberar, a pessoa não acessa a Área de "
+            f"Aprovação. Para classificar, abra Usuários e escolha a área de "
+            f"aprovação (ou dispense o acesso): /usuarios\n\n"
+            f"-- {config.APP_EMPRESA} | {config.APP_NOME}"
+        )
+        notificar(sessao, admin.email, assunto, corpo)
+
+
 def notificar_novo_aprovador(sessao, usuario: Usuario, area: str):
     """Avisa a pessoa que ela passou a responder por uma área de aprovação.
 

@@ -84,5 +84,18 @@ MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
 LEMBRETES_ATIVOS = _bool("LEMBRETES_ATIVOS", True)
 LEMBRETE_DIAS = int(os.getenv("LEMBRETE_DIAS", "7") or 7)
 
+# --------------------------------------------------- Login corporativo
+# Quem entra pela primeira vez com o usuário corporativo é cadastrado sozinho,
+# sem nenhum poder (Solicitante), e aguarda o administrador classificar.
+# LDAP_AUTOCADASTRO=0 volta ao modo antigo: só entra quem já foi cadastrado.
+LDAP_AUTOCADASTRO = _bool("LDAP_AUTOCADASTRO", True)
+# Domínios de e-mail que podem se cadastrar sozinhos (separados por vírgula).
+# Vazio = qualquer conta autenticada no diretório.
+LDAP_AUTOCADASTRO_DOMINIOS = [
+    d.strip().lower()
+    for d in os.getenv("LDAP_AUTOCADASTRO_DOMINIOS", "tenaris.com,tenaris.com.br").split(",")
+    if d.strip()
+]
+
 APP_NOME = "Gestão de Produtos Químicos"
 APP_EMPRESA = "Tenaris"

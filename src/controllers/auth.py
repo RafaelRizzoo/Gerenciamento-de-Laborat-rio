@@ -3,14 +3,16 @@
 A autenticação utiliza o usuário e a senha corporativos.
 
 O LDAP confirma a identidade da pessoa, mas não libera o acesso
-automaticamente. Depois da autenticação, o sistema verifica se o
-e-mail retornado pelo LDAP pertence a um usuário ativo e autorizado
-como aprovador no banco de dados.
+automaticamente. Quem entra pela primeira vez é cadastrado sozinho, sem
+nenhum poder (Solicitante), e aguarda o administrador classificá-lo em
+Usuários. Só quem é Admin, Aprovador Final ou aprovador de alguma área,
+e está ativo, chega à Área de Aprovação.
 
 A senha corporativa é usada apenas durante a autenticação e nunca
 é armazenada na sessão ou no banco deste sistema.
 """
 
+from datetime import datetime
 from urllib.parse import unquote
 
 from fasthtml.common import RedirectResponse
@@ -200,46 +202,80 @@ async def post(req, sess):
         )
 
     with db_session() as sessao:
-        # Procura o e-mail ignorando diferenças entre letras maiúsculas,
-        # minúsculas e espaços registrados anteriormente.
-        usuario = sessao.scalar(
-            select(Usuario).where(
-                func.lower(
-                    func.trim(Usuario.email)
-                ) == email_ldap
-            )
+        # Acha a pessoa pelo e-mail (ou pelo usuário de rede, se o e-mail
+        # mudou). Quem entra pela primeira vez é cadastrado sozinho, sem
+        # nenhum poder, e fica na fila de classificação do administrador.
+        usuario, criado, recusa = servicos.localizar_ou_cadastrar(
+            sessao,
+            dados_ldap,
         )
 
-        # A pessoa pode existir no LDAP e ainda assim não estar
-        # cadastrada como aprovadora neste sistema.
         if usuario is None:
             servicos.registrar_log(
                 sessao,
                 "LOGIN_NEGADO",
-                f"{email_ldap}: autenticado no diretório, mas não cadastrado "
-                "como aprovador.",
+                f"{email_ldap}: autenticado no diretório, mas não pode se "
+                f"cadastrar sozinho ({recusa}).",
                 None,
             )
+
+            if recusa == "dominio":
+                return _tela_login(
+                    "Seu usuário corporativo foi autenticado, mas o domínio "
+                    "do seu e-mail não está autorizado a se cadastrar neste "
+                    "sistema. Procure o administrador.",
+                    login_corporativo,
+                    proximo,
+                )
+
             return _tela_login(
                 "Seu usuário corporativo foi autenticado, mas não está "
-                "cadastrado como aprovador neste sistema.",
+                "cadastrado neste sistema. Procure o administrador.",
                 login_corporativo,
                 proximo,
             )
 
-        # Impede o acesso de usuários desativados ou sem área ou papel
-        # de aprovação autorizado.
+        # Conta desativada pelo administrador.
+        if not usuario.ativo:
+            servicos.registrar_log(
+                sessao,
+                "LOGIN_NEGADO",
+                f"{email_ldap}: conta desativada.",
+                usuario.id,
+            )
+            return _tela_login(
+                "Seu acesso está desativado. Procure o administrador.",
+                login_corporativo,
+                proximo,
+            )
+
+        # Cadastrada, mas ainda sem área de aprovação ou papel autorizado.
         if not _usuario_autorizado_na_aprovacao(
             sessao,
             usuario,
         ):
+            aguardando = bool(
+                usuario.autocadastro_em and not usuario.classificado_em
+            )
+
             servicos.registrar_log(
                 sessao,
-                "LOGIN_NEGADO",
+                "LOGIN_AGUARDANDO" if aguardando else "LOGIN_NEGADO",
                 f"{email_ldap}: autenticado, mas sem permissão na Área de "
-                "Aprovação (desativado ou sem área).",
+                "Aprovação"
+                + (" (aguardando classificação)." if aguardando else "."),
                 usuario.id,
             )
+
+            if aguardando:
+                return _tela_login(
+                    "Seu acesso foi registrado e está aguardando a liberação "
+                    "do administrador. Assim que ele classificar o seu "
+                    "usuário, entre de novo.",
+                    login_corporativo,
+                    proximo,
+                )
+
             return _tela_login(
                 "Seu usuário corporativo foi autenticado, mas não possui "
                 "permissão para acessar a Área de Aprovação.",
@@ -263,8 +299,7 @@ async def post(req, sess):
         if setor_ldap:
             usuario.setor = setor_ldap
 
-        # Garante que o e-mail interno fique normalizado.
-        usuario.email = email_ldap
+        usuario.ultimo_login_em = datetime.now()
 
         # A sessão guarda somente o ID interno usado pelas rotas
         # existentes. A senha e os dados técnicos do LDAP não são salvos.

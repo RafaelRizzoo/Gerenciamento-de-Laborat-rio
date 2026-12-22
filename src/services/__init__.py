@@ -82,6 +82,12 @@ from src.services.validade import (  # noqa: F401
     produtos_a_vencer,
     renovar_aprovacao,
 )
+from src.services.acessos import (  # noqa: F401
+    aguardando_classificacao,
+    dispensar_acesso,
+    liberar_acesso,
+    localizar_ou_cadastrar,
+)
 from src.services.fdsr import (  # noqa: F401
     enviar_avisos_vencimento_fdsr,
     enviar_fdsr,

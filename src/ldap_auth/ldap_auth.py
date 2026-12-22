@@ -326,6 +326,9 @@ class LDAPAuthenticator:
                 self._get_attr_value(entry, "cn")
                 or display_name
             ),
+            "upn": str(
+                self._get_attr_value(entry, "userPrincipalName") or ""
+            ).strip().lower(),
             "dn": str(entry.entry_dn),
             "ldap_server": server_name,
             "server_type": server_type,

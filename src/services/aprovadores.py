@@ -1,6 +1,7 @@
 """Aprovadores por área e senhas provisórias."""
 
 import secrets
+from datetime import datetime
 
 from sqlalchemy import func, select
 
@@ -106,6 +107,12 @@ def criar_aprovador(sessao, area: str, nome: str, email: str,
     return usuario, None
 
 
+def _marcar_classificado(usuario: Usuario) -> None:
+    """Quem se cadastrou sozinho sai da fila quando o administrador age."""
+    if usuario.autocadastro_em and not usuario.classificado_em:
+        usuario.classificado_em = datetime.now()
+
+
 def _admins_ativos(sessao) -> int:
     return sessao.scalar(
         select(func.count(Usuario.id)).where(
@@ -131,6 +138,8 @@ def definir_ativo(sessao, usuario: Usuario, ativo: bool, autor=None) -> Usuario:
     if bool(usuario.ativo) == ativo:
         return usuario
     usuario.ativo = ativo
+    if not ativo:
+        _marcar_classificado(usuario)
     sessao.flush()
     registrar_log(
         sessao,
@@ -157,6 +166,8 @@ def definir_papel(sessao, usuario: Usuario, papel: str, autor=None) -> Usuario:
             )
     anterior = usuario.papel
     usuario.papel = papel
+    if papel != "SOLICITANTE":
+        _marcar_classificado(usuario)
     sessao.flush()
     registrar_log(
         sessao,
@@ -214,6 +225,7 @@ def adicionar_aprovador(sessao, area: str, usuario: Usuario, autor=None) -> Area
     # Quem só era solicitante passa a ter o papel da área, para os acessos.
     if usuario.papel == "SOLICITANTE":
         usuario.papel = area
+    _marcar_classificado(usuario)
     sessao.flush()
     registrar_log(
         sessao,
