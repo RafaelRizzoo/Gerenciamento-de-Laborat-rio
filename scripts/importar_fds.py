@@ -1,4 +1,4 @@
-"""Importa um lote de FDS (um .zip de PDFs) como produtos JÁ APROVADOS.
+"""Importa um lote de FDS (um .zip ou uma pasta com PDFs) como produtos JÁ APROVADOS.
 
 Serve para carregar FDS que foram aprovadas fora do sistema. Cada PDF passa
 pela leitura automática (extracao.py) e vira um produto com:
@@ -12,7 +12,7 @@ pela leitura automática (extracao.py) e vira um produto com:
 Por padrão só SIMULA: lista o que seria cadastrado e não grava nada. Para
 gravar, acrescente --gravar (antes, o banco SQLite é copiado como backup).
 
-Uso:
+Uso (o primeiro argumento pode ser um .zip ou o nome de uma pasta com os PDFs):
     .venv\\Scripts\\python.exe -m scripts.importar_fds "zip FDS.zip" ^
         --solicitante "Nome Sobrenome" --email nome@empresa.com ^
         --unidade Pinda --area "Manutenção - ETE"
@@ -36,8 +36,11 @@ from src.database import criar_tabelas, db_session
 from src.models import AREAS_POR_UNIDADE, UNIDADES, ETAPA_FINAL  # noqa: F401
 
 
-def _ler_zip(caminho: Path) -> list[tuple[str, bytes]]:
-    """PDFs do zip, lidos direto da memória (nada é extraído para o disco)."""
+def _ler_origem(caminho: Path) -> list[tuple[str, bytes]]:
+    """PDFs de uma pasta (inclusive subpastas) ou de um .zip. O zip é lido
+    direto da memória: nada é extraído para o disco."""
+    if caminho.is_dir():
+        return [(p.name, p.read_bytes()) for p in sorted(caminho.rglob("*.pdf"))]
     pdfs = []
     with zipfile.ZipFile(caminho) as z:
         for info in z.infolist():
@@ -80,8 +83,11 @@ def _dados_do_produto(extraido: dict, unidade: str, area: str, nome_arquivo: str
 
 def executar(args) -> int:
     caminho = Path(args.zip)
-    if not caminho.is_file():
-        print(f"Arquivo não encontrado: {caminho}")
+    if not caminho.exists():
+        print(f"Arquivo ou pasta não encontrado: {caminho}")
+        return 1
+    if caminho.is_file() and caminho.suffix.lower() != ".zip":
+        print("Informe um .zip ou uma pasta com os PDFs.")
         return 1
     if args.unidade not in UNIDADES:
         print(f"Unidade inválida. Use uma de: {', '.join(UNIDADES)}")
@@ -91,7 +97,7 @@ def executar(args) -> int:
         return 1
 
     criar_tabelas()
-    pdfs = _ler_zip(caminho)
+    pdfs = _ler_origem(caminho)
     print(f"{len(pdfs)} PDF(s) em {caminho.name}\n")
 
     if args.gravar and config.DB_ENGINE == "sqlite":
@@ -192,7 +198,7 @@ def executar(args) -> int:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("zip", help="caminho do .zip com as FDS em PDF")
+    ap.add_argument("zip", help="caminho do .zip ou da pasta com as FDS em PDF")
     ap.add_argument("--solicitante", required=True)
     ap.add_argument("--email", required=True)
     ap.add_argument("--unidade", required=True)
